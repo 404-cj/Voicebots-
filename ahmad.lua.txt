@@ -10,18 +10,20 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local minimized = false
-local flySpeed = 70
+local flySpeed = 75
 local minSpeed = 20
-local maxSpeed = 260
+local maxSpeed = 280
 local speedStep = 15
 local verticalAdjust = 0
 
 local savedCanCollide = {}
+local rainbowStrokes = {}
+local rainbowLabels = {}
 local bv, bg
 
-local PANEL_W = 258
-local PANEL_H = 104
-local ROW_H = 34.66
+local PANEL_W = 262
+local PANEL_H = 106
+local ROW_H = PANEL_H / 3
 
 pcall(function()
 	StarterGui:SetCore("SendNotification", {
@@ -44,103 +46,140 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
+local function makeRainbowColorSequence(phase)
+	local stops = 6
+	local keypoints = {}
+	for i = 0, stops do
+		local t = i / stops
+		local hue = (t + phase) % 1
+		table.insert(keypoints, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.92, 1)))
+	end
+	return ColorSequence.new(keypoints)
+end
+
+local function attachRainbowGradient(target, phaseOffset)
+	local grad = Instance.new("UIGradient")
+	grad.Color = makeRainbowColorSequence(phaseOffset or 0)
+	grad.Rotation = 15
+	grad.Parent = target
+	table.insert(rainbowStrokes, {
+		gradient = grad,
+		offset = phaseOffset or 0
+	})
+	return grad
+end
+
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
 panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.34, 0)
-panel.BackgroundColor3 = Color3.fromRGB(10, 16, 28)
+panel.BackgroundColor3 = Color3.fromRGB(11, 12, 18)
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Draggable = true
 panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
 
-local panelGrad = Instance.new("UIGradient")
-panelGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 24, 44)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 13, 24))
+local panelBgGrad = Instance.new("UIGradient")
+panelBgGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 16, 28)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 18, 28)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 14, 24))
 })
-panelGrad.Rotation = 90
-panelGrad.Parent = panel
+panelBgGrad.Rotation = 35
+panelBgGrad.Parent = panel
 
-local function styleBlueBox(obj, thickness, radius, strokeColor)
-	if radius then
-		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
-	end
+local panelStroke = Instance.new("UIStroke")
+panelStroke.Thickness = 2.2
+panelStroke.Transparency = 0.05
+panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+panelStroke.Parent = panel
+attachRainbowGradient(panelStroke, 0)
+
+local function styleRainbowCell(obj, radius, phaseOffset)
+	Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius or 5)
 	local s = Instance.new("UIStroke")
-	s.Color = strokeColor or Color3.fromRGB(45, 135, 255)
-	s.Thickness = thickness or 1.4
+	s.Thickness = 1.5
 	s.Transparency = 0.08
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
-	return s
+	attachRainbowGradient(s, phaseOffset or 0)
+
+	local cellGrad = Instance.new("UIGradient")
+	cellGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 22, 34)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 21, 33)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 17, 30))
+	})
+	cellGrad.Rotation = 45
+	cellGrad.Parent = obj
 end
 
-styleBlueBox(panel, 2, 7, Color3.fromRGB(65, 155, 255))
-
-local function makeCellButton(parent, text, x, y, w, h, textColor, fontSize)
+local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, phaseOffset)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(13, 22, 40)
+	btn.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
 	btn.BorderSizePixel = 0
 	btn.Text = text
-	btn.TextColor3 = textColor or Color3.fromRGB(145, 205, 255)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.TextSize = fontSize or 13
-	btn.Font = Enum.Font.GothamBold
+	btn.Font = fontEnum or Enum.Font.GothamBlack
 	btn.Parent = parent
-
-	local btnGrad = Instance.new("UIGradient")
-	btnGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 31, 56)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 18, 34))
+	styleRainbowCell(btn, 5, phaseOffset)
+	table.insert(rainbowLabels, {
+		obj = btn,
+		offset = phaseOffset or 0,
+		activeBoost = false
 	})
-	btnGrad.Rotation = 90
-	btnGrad.Parent = btn
-
-	styleBlueBox(btn, 1.35, 4, Color3.fromRGB(45, 135, 255))
 	return btn
 end
 
-local function makeCellLabel(parent, text, x, y, w, h, textColor, fontSize)
+local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, phaseOffset)
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(11, 19, 35)
+	lbl.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
-	lbl.TextColor3 = textColor or Color3.fromRGB(165, 218, 255)
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	lbl.TextSize = fontSize or 12
-	lbl.Font = Enum.Font.GothamBold
+	lbl.Font = fontEnum or Enum.Font.GothamBlack
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-
-	local lblGrad = Instance.new("UIGradient")
-	lblGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 27, 50)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 16, 30))
+	styleRainbowCell(lbl, 5, phaseOffset)
+	table.insert(rainbowLabels, {
+		obj = lbl,
+		offset = phaseOffset or 0,
+		activeBoost = false
 	})
-	lblGrad.Rotation = 90
-	lblGrad.Parent = lbl
-
-	styleBlueBox(lbl, 1.35, 4, Color3.fromRGB(55, 145, 255))
 	return lbl
 end
 
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
-local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, Color3.fromRGB(175, 220, 255), 16)
-local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, Color3.fromRGB(175, 220, 255), 14)
-local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 168, ROW_H, Color3.fromRGB(150, 208, 255), 12)
+local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.05)
+local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.15)
+local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 172, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
 
 -- الصف الثاني: رفع ارتفاع، زيادة سرعة، وحقوق أحمد مطور
-local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, Color3.fromRGB(165, 215, 255), 15)
-local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, Color3.fromRGB(175, 220, 255), 16)
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 168, ROW_H, Color3.fromRGB(185, 228, 255), 12)
+local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.35)
+local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.45)
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 172, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
 
 -- الصف الثالث: خفض ارتفاع، تقليل سرعة، عداد السرعة، وزر الطيران
-local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, Color3.fromRGB(165, 215, 255), 15)
-local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, Color3.fromRGB(175, 220, 255), 14)
-local speedLbl = makeCellLabel(panel, tostring(flySpeed), 90, ROW_H * 2, 54, ROW_H, Color3.fromRGB(185, 228, 255), 13)
-local flyToggleBtn = makeCellButton(panel, "الطيران", 144, ROW_H * 2, 114, ROW_H, Color3.fromRGB(160, 215, 255), 12)
+local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.65)
+local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.75)
+local speedLbl = makeCellLabel(panel, tostring(flySpeed), 90, ROW_H * 2, 54, ROW_H, 13, Enum.Font.GothamBlack, 0.85)
+local flyToggleBtn = makeCellButton(panel, "الطيران", 144, ROW_H * 2, 118, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
+
+local function setLabelBoost(targetObj, isBoosted)
+	for _, item in ipairs(rainbowLabels) do
+		if item.obj == targetObj then
+			item.activeBoost = isBoosted
+			break
+		end
+	end
+end
 
 local function restoreCharacterCollisions()
 	for part, oldState in pairs(savedCanCollide) do
@@ -169,12 +208,10 @@ end
 local function refreshNoclipVisual()
 	if noclipEnabled then
 		noclipBtn.Text = "اختراق الجدران: ON"
-		noclipBtn.TextColor3 = Color3.fromRGB(220, 245, 255)
-		noclipBtn.BackgroundColor3 = Color3.fromRGB(24, 65, 130)
+		setLabelBoost(noclipBtn, true)
 	else
 		noclipBtn.Text = "اختراق الجدران"
-		noclipBtn.TextColor3 = Color3.fromRGB(150, 208, 255)
-		noclipBtn.BackgroundColor3 = Color3.fromRGB(13, 22, 40)
+		setLabelBoost(noclipBtn, false)
 	end
 end
 
@@ -182,23 +219,16 @@ local function stopFlight()
 	flyEnabled = false
 	verticalAdjust = 0
 	flyToggleBtn.Text = "الطيران"
-	flyToggleBtn.TextColor3 = Color3.fromRGB(160, 215, 255)
-	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(13, 22, 40)
+	setLabelBoost(flyToggleBtn, false)
 
 	if bv then bv:Destroy() bv = nil end
 	if bg then bg:Destroy() bg = nil end
 
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.PlatformStand = false
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
-	if root then
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-	end
+
 	if not noclipEnabled then
 		restoreCharacterCollisions()
 	end
@@ -213,11 +243,7 @@ local function startFlight()
 	stopFlight()
 	flyEnabled = true
 	flyToggleBtn.Text = "طيران: ON"
-	flyToggleBtn.TextColor3 = Color3.fromRGB(220, 245, 255)
-	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(24, 65, 130)
-
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
+	setLabelBoost(flyToggleBtn, true)
 
 	bv = Instance.new("BodyVelocity")
 	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
@@ -230,32 +256,6 @@ local function startFlight()
 	bg.D = 250
 	bg.CFrame = root.CFrame
 	bg.Parent = root
-end
-
-local function applySmoothAntiPush(char, hum, root)
-	-- إزالة أي قوى دفع خارجية غير قوى الطيران الخاصة بنا
-	for _, child in ipairs(root:GetChildren()) do
-		if child ~= bv and child ~= bg and (
-			child:IsA("BodyVelocity")
-			or child:IsA("BodyGyro")
-			or child:IsA("BodyThrust")
-			or child:IsA("LinearVelocity")
-			or child:IsA("VectorForce")
-		) then
-			child:Destroy()
-		end
-	end
-
-	-- منع السقوط الأرضي والارتداد العشوائي بدون إجبارك على النزول للأسفل
-	hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-	hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-	if hum.PlatformStand then
-		hum.PlatformStand = false
-	end
-
-	if root.AssemblyAngularVelocity.Magnitude > 50 then
-		root.AssemblyAngularVelocity = Vector3.zero
-	end
 end
 
 local function refreshSpeedText()
@@ -345,6 +345,18 @@ RunService.Stepped:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function(dt)
+	local clockPhase = (os.clock() * 0.28) % 1
+
+	for _, item in ipairs(rainbowStrokes) do
+		item.gradient.Color = makeRainbowColorSequence((clockPhase + item.offset) % 1)
+	end
+
+	for _, item in ipairs(rainbowLabels) do
+		local hue = (clockPhase + item.offset) % 1
+		local sat = item.activeBoost and 0.45 or 0.78
+		item.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
+	end
+
 	if brandLbl.Text ~= SCRIPT_BRAND then
 		brandLbl.Text = SCRIPT_BRAND
 	end
@@ -353,8 +365,6 @@ RunService.RenderStepped:Connect(function(dt)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
-
-	pcall(applySmoothAntiPush, char, hum, root)
 
 	if flyEnabled and bv and bg then
 		local move = hum.MoveDirection
