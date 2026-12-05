@@ -12,8 +12,8 @@ local flyEnabled = false
 local noclipEnabled = false
 local minimized = false
 local flySpeed = 75
-local minSpeed = 20
-local maxSpeed = 280
+local minSpeed = 10
+local maxSpeed = 500
 local speedStep = 15
 local verticalAdjust = 0
 
@@ -22,8 +22,8 @@ local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 268
-local PANEL_H = 112
+local PANEL_W = 272
+local PANEL_H = 114
 local ROW_H = PANEL_H / 3
 
 pcall(function()
@@ -53,7 +53,7 @@ local function makeRainbowSequence(phase)
 	for i = 0, stops do
 		local t = i / stops
 		local hue = (t + phase) % 1
-		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.85, 1)))
+		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.78, 1)))
 	end
 	return ColorSequence.new(points)
 end
@@ -61,7 +61,7 @@ end
 local function attachRainbow(obj, offset)
 	local grad = Instance.new("UIGradient")
 	grad.Color = makeRainbowSequence(offset or 0)
-	grad.Rotation = 20
+	grad.Rotation = 18
 	grad.Parent = obj
 	table.insert(rainbowGradients, {
 		grad = grad,
@@ -74,8 +74,8 @@ local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
 panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.34, 0)
-panel.BackgroundColor3 = Color3.fromRGB(22, 27, 40)
-panel.BackgroundTransparency = 0.08
+panel.BackgroundColor3 = Color3.fromRGB(24, 40, 72)
+panel.BackgroundTransparency = 0
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Parent = gui
@@ -83,37 +83,33 @@ Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 9)
 
 local panelBgGrad = Instance.new("UIGradient")
 panelBgGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 35, 54)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 28, 46)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(32, 25, 48))
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 56, 98)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 42, 78)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(38, 48, 92))
 })
 panelBgGrad.Rotation = 35
 panelBgGrad.Parent = panel
 
 local panelStroke = Instance.new("UIStroke")
-panelStroke.Thickness = 2.2
-panelStroke.Transparency = 0.05
+panelStroke.Thickness = 2.4
+panelStroke.Transparency = 0
 panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 panelStroke.Parent = panel
 attachRainbow(panelStroke, 0)
 
--- نظام سحب حر لأي مكان على الشاشة يدعم اللمس والماوس
+-- سحب حر لأي مكان على الشاشة (لمس وماوس)
 local dragging = false
 local dragInput = nil
 local dragStartPos = Vector2.zero
 local panelStartPos = UDim2.new()
 
-local function beginDrag(input)
+panel.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
 		dragInput = input
 		dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
 		panelStartPos = panel.Position
 	end
-end
-
-panel.InputBegan:Connect(function(input)
-	beginDrag(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
@@ -140,17 +136,17 @@ end)
 local function styleCell(obj, radius, offset)
 	Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius or 6)
 	local s = Instance.new("UIStroke")
-	s.Thickness = 1.5
-	s.Transparency = 0.06
+	s.Thickness = 1.6
+	s.Transparency = 0.04
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
 	attachRainbow(s, offset or 0)
 
 	local g = Instance.new("UIGradient")
 	g.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 40, 62)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(24, 34, 54)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 29, 52))
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(36, 62, 108)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(26, 48, 88)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(42, 54, 102))
 	})
 	g.Rotation = 45
 	g.Parent = obj
@@ -160,7 +156,7 @@ local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, offs
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(26, 33, 50)
+	btn.BackgroundColor3 = Color3.fromRGB(30, 52, 92)
 	btn.BorderSizePixel = 0
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -180,7 +176,7 @@ local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(22, 29, 45)
+	lbl.BackgroundColor3 = Color3.fromRGB(25, 44, 80)
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -200,18 +196,92 @@ end
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
 local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.05)
 local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.15)
-local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 178, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
+local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
 
--- الصف الثاني: رفع ارتفاع، زيادة سرعة، وحقوق أحمد مطور
+-- الصف الثاني: رفع ارتفاع، زيادة/تحديد سرعة (+)، وحقوق أحمد مطور
 local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.35)
 local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.45)
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 178, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
 
--- الصف الثالث: خفض ارتفاع، تقليل سرعة، عداد السرعة، وزر الطيران
+-- الصف الثالث: خفض ارتفاع، تقليل سرعة، شاشة السرعة (قابلة للضغط وكتابة رقم مخصص)، وزر الطيران
 local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.65)
 local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.75)
-local speedLbl = makeCellLabel(panel, tostring(flySpeed), 90, ROW_H * 2, 56, ROW_H, 13, Enum.Font.GothamBlack, 0.85)
-local flyToggleBtn = makeCellButton(panel, "الطيران", 146, ROW_H * 2, 122, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
+local speedBox = Instance.new("TextBox")
+speedBox.Position = UDim2.new(0, 90, 0, ROW_H * 2)
+speedBox.Size = UDim2.new(0, 58, 0, ROW_H)
+speedBox.BackgroundColor3 = Color3.fromRGB(25, 44, 80)
+speedBox.BorderSizePixel = 0
+speedBox.ClearTextOnFocus = true
+speedBox.Text = tostring(flySpeed)
+speedBox.PlaceholderText = "رقم"
+speedBox.PlaceholderColor3 = Color3.fromRGB(185, 215, 255)
+speedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedBox.TextSize = 13
+speedBox.Font = Enum.Font.GothamBlack
+speedBox.Parent = panel
+styleCell(speedBox, 6, 0.85)
+table.insert(rainbowTexts, {
+	obj = speedBox,
+	offset = 0.85,
+	boosted = false
+})
+
+local flyToggleBtn = makeCellButton(panel, "الطيران", 148, ROW_H * 2, 124, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
+
+-- نافذة صغيرة تظهر فوق/أسفل اللوحة لإدخال رقم سرعة محدد مباشرة عند الحاجة
+local speedPickerBar = Instance.new("Frame")
+speedPickerBar.Name = "CustomSpeedBar"
+speedPickerBar.Size = UDim2.new(0, PANEL_W, 0, 32)
+speedPickerBar.Position = UDim2.new(0, 0, 1, 6)
+speedPickerBar.BackgroundColor3 = Color3.fromRGB(22, 42, 78)
+speedPickerBar.BorderSizePixel = 0
+speedPickerBar.Visible = false
+speedPickerBar.Parent = panel
+styleCell(speedPickerBar, 7, 0.4)
+
+local customNumInput = Instance.new("TextBox")
+customNumInput.Size = UDim2.new(0.66, -6, 1, -6)
+customNumInput.Position = UDim2.new(0, 4, 0, 3)
+customNumInput.BackgroundColor3 = Color3.fromRGB(16, 30, 58)
+customNumInput.BorderSizePixel = 0
+customNumInput.ClearTextOnFocus = true
+customNumInput.Text = tostring(flySpeed)
+customNumInput.PlaceholderText = "اكتب رقم السرعة..."
+customNumInput.PlaceholderColor3 = Color3.fromRGB(175, 205, 245)
+customNumInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+customNumInput.TextSize = 11
+customNumInput.Font = Enum.Font.GothamBold
+customNumInput.Parent = speedPickerBar
+Instance.new("UICorner", customNumInput).CornerRadius = UDim.new(0, 5)
+
+local applyNumBtn = Instance.new("TextButton")
+applyNumBtn.Size = UDim2.new(0.34, -4, 1, -6)
+applyNumBtn.Position = UDim2.new(0.66, 0, 0, 3)
+applyNumBtn.BackgroundColor3 = Color3.fromRGB(38, 86, 168)
+applyNumBtn.BorderSizePixel = 0
+applyNumBtn.Text = "تحديد"
+applyNumBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+applyNumBtn.TextSize = 11
+applyNumBtn.Font = Enum.Font.GothamBlack
+applyNumBtn.Parent = speedPickerBar
+Instance.new("UICorner", applyNumBtn).CornerRadius = UDim.new(0, 5)
+
+local function refreshSpeedText()
+	speedBox.Text = tostring(flySpeed)
+	customNumInput.Text = tostring(flySpeed)
+end
+
+local function setCustomSpeed(rawText)
+	local cleaned = tostring(rawText or ""):gsub("[^%d]", "")
+	local num = tonumber(cleaned)
+	if num then
+		flySpeed = math.clamp(math.floor(num), minSpeed, maxSpeed)
+		refreshSpeedText()
+		return true
+	end
+	refreshSpeedText()
+	return false
+end
 
 local function setBoost(targetObj, state)
 	for _, entry in ipairs(rainbowTexts) do
@@ -311,10 +381,6 @@ local function startFlight()
 	bg.Parent = root
 end
 
-local function refreshSpeedText()
-	speedLbl.Text = tostring(flySpeed)
-end
-
 closeBtn.Activated:Connect(function()
 	stopFlight()
 	noclipEnabled = false
@@ -331,10 +397,10 @@ minBtn.Activated:Connect(function()
 	brandLbl.Visible = showItems
 	downBtn.Visible = showItems
 	minusBtn.Visible = showItems
-	speedLbl.Visible = showItems
+	speedBox.Visible = showItems
 	flyToggleBtn.Visible = showItems
-
 	if minimized then
+		speedPickerBar.Visible = false
 		minBtn.Text = "+"
 		panel.Size = UDim2.new(0, 90, 0, ROW_H)
 	else
@@ -353,9 +419,30 @@ noclipBtn.Activated:Connect(function()
 	end
 end)
 
+-- عند الضغط على + يفتح شريط تحديد رقم السرعة ويزيد خطوة واحدة، ويمكنك كتابة الرقم الذي تريده مباشرة
 plusBtn.Activated:Connect(function()
 	flySpeed = math.clamp(flySpeed + speedStep, minSpeed, maxSpeed)
 	refreshSpeedText()
+	speedPickerBar.Visible = not speedPickerBar.Visible
+	if speedPickerBar.Visible then
+		customNumInput:CaptureFocus()
+	end
+end)
+
+applyNumBtn.Activated:Connect(function()
+	setCustomSpeed(customNumInput.Text)
+	speedPickerBar.Visible = false
+end)
+
+customNumInput.FocusLost:Connect(function(enterPressed)
+	setCustomSpeed(customNumInput.Text)
+	if enterPressed then
+		speedPickerBar.Visible = false
+	end
+end)
+
+speedBox.FocusLost:Connect(function()
+	setCustomSpeed(speedBox.Text)
 end)
 
 minusBtn.Activated:Connect(function()
@@ -406,7 +493,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	for _, entry in ipairs(rainbowTexts) do
 		local hue = (phase + entry.offset) % 1
-		local sat = entry.boosted and 0.25 or 0.55
+		local sat = entry.boosted and 0.18 or 0.45
 		entry.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
 	end
 
@@ -423,35 +510,34 @@ RunService.RenderStepped:Connect(function(dt)
 		hum.PlatformStand = false
 		hum.AutoRotate = false
 
+		-- حركة أفقية مستقلة عن ميل الكاميرا للأسفل أو الزووم/التحديد
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
 		local right = Camera.CFrame.RightVector
 
 		local flatLook = Vector3.new(look.X, 0, look.Z)
 		local flatRight = Vector3.new(right.X, 0, right.Z)
-		if flatLook.Magnitude > 0 then flatLook = flatLook.Unit end
-		if flatRight.Magnitude > 0 then flatRight = flatRight.Unit end
+		if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit else flatLook = Vector3.new(0, 0, -1) end
+		if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit else flatRight = Vector3.new(1, 0, 0) end
 
 		local forwardAmt = move:Dot(flatLook)
 		local rightAmt = move:Dot(flatRight)
 
 		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
 		if verticalAdjust ~= 0 then
-			dir = dir + Vector3.new(0, verticalAdjust * 0.9, 0)
+			dir = dir + Vector3.new(0, verticalAdjust * 0.95, 0)
 		end
 
 		local targetVel = Vector3.zero
-		if dir.Magnitude > 0 then
+		if dir.Magnitude > 0.05 then
 			targetVel = dir.Unit * flySpeed
 		end
 
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
-		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 16, 0.15, 0.85))
+		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
-		-- إبقاء وضع الشخصية مستقيماً وأنيقاً أثناء الطيران في جميع المابات
-		local faceDir = flatLook.Magnitude > 0.05 and flatLook or Vector3.new(0, 0, -1)
-		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceDir)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.15, 0.8))
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 16, 0.15, 0.85))
 	end
 end)
 
