@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local StarterGui = game:GetService("StarterGui")
 local Camera = workspace.CurrentCamera
 
@@ -17,12 +18,12 @@ local speedStep = 15
 local verticalAdjust = 0
 
 local savedCanCollide = {}
-local rainbowStrokes = {}
-local rainbowLabels = {}
+local rainbowGradients = {}
+local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 262
-local PANEL_H = 106
+local PANEL_W = 268
+local PANEL_H = 112
 local ROW_H = PANEL_H / 3
 
 pcall(function()
@@ -46,25 +47,25 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
-local function makeRainbowColorSequence(phase)
+local function makeRainbowSequence(phase)
 	local stops = 6
-	local keypoints = {}
+	local points = {}
 	for i = 0, stops do
 		local t = i / stops
 		local hue = (t + phase) % 1
-		table.insert(keypoints, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.92, 1)))
+		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.85, 1)))
 	end
-	return ColorSequence.new(keypoints)
+	return ColorSequence.new(points)
 end
 
-local function attachRainbowGradient(target, phaseOffset)
+local function attachRainbow(obj, offset)
 	local grad = Instance.new("UIGradient")
-	grad.Color = makeRainbowColorSequence(phaseOffset or 0)
-	grad.Rotation = 15
-	grad.Parent = target
-	table.insert(rainbowStrokes, {
-		gradient = grad,
-		offset = phaseOffset or 0
+	grad.Color = makeRainbowSequence(offset or 0)
+	grad.Rotation = 20
+	grad.Parent = obj
+	table.insert(rainbowGradients, {
+		grad = grad,
+		offset = offset or 0
 	})
 	return grad
 end
@@ -73,18 +74,18 @@ local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
 panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.34, 0)
-panel.BackgroundColor3 = Color3.fromRGB(11, 12, 18)
+panel.BackgroundColor3 = Color3.fromRGB(22, 27, 40)
+panel.BackgroundTransparency = 0.08
 panel.BorderSizePixel = 0
 panel.Active = true
-panel.Draggable = true
 panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 9)
 
 local panelBgGrad = Instance.new("UIGradient")
 panelBgGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 16, 28)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 18, 28)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 14, 24))
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 35, 54)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 28, 46)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(32, 25, 48))
 })
 panelBgGrad.Rotation = 35
 panelBgGrad.Parent = panel
@@ -94,52 +95,92 @@ panelStroke.Thickness = 2.2
 panelStroke.Transparency = 0.05
 panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 panelStroke.Parent = panel
-attachRainbowGradient(panelStroke, 0)
+attachRainbow(panelStroke, 0)
 
-local function styleRainbowCell(obj, radius, phaseOffset)
-	Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius or 5)
-	local s = Instance.new("UIStroke")
-	s.Thickness = 1.5
-	s.Transparency = 0.08
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = obj
-	attachRainbowGradient(s, phaseOffset or 0)
+-- نظام سحب حر لأي مكان على الشاشة يدعم اللمس والماوس
+local dragging = false
+local dragInput = nil
+local dragStartPos = Vector2.zero
+local panelStartPos = UDim2.new()
 
-	local cellGrad = Instance.new("UIGradient")
-	cellGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 22, 34)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 21, 33)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 17, 30))
-	})
-	cellGrad.Rotation = 45
-	cellGrad.Parent = obj
+local function beginDrag(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragInput = input
+		dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+		panelStartPos = panel.Position
+	end
 end
 
-local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, phaseOffset)
+panel.InputBegan:Connect(function(input)
+	beginDrag(input)
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input == dragInput then
+		local currentPos = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = currentPos - dragStartPos
+		local viewSize = Camera.ViewportSize
+		local maxX = math.max(0, viewSize.X - panel.AbsoluteSize.X)
+		local maxY = math.max(0, viewSize.Y - panel.AbsoluteSize.Y)
+
+		local newX = math.clamp(panelStartPos.X.Offset + delta.X, 0, maxX)
+		local newY = math.clamp(panelStartPos.Y.Offset + delta.Y, 0, maxY)
+		panel.Position = UDim2.new(0, newX, 0, newY)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input == dragInput then
+		dragging = false
+		dragInput = nil
+	end
+end)
+
+local function styleCell(obj, radius, offset)
+	Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius or 6)
+	local s = Instance.new("UIStroke")
+	s.Thickness = 1.5
+	s.Transparency = 0.06
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+	attachRainbow(s, offset or 0)
+
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 40, 62)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(24, 34, 54)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 29, 52))
+	})
+	g.Rotation = 45
+	g.Parent = obj
+end
+
+local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
+	btn.BackgroundColor3 = Color3.fromRGB(26, 33, 50)
 	btn.BorderSizePixel = 0
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.TextSize = fontSize or 13
 	btn.Font = fontEnum or Enum.Font.GothamBlack
 	btn.Parent = parent
-	styleRainbowCell(btn, 5, phaseOffset)
-	table.insert(rainbowLabels, {
+	styleCell(btn, 6, offset)
+	table.insert(rainbowTexts, {
 		obj = btn,
-		offset = phaseOffset or 0,
-		activeBoost = false
+		offset = offset or 0,
+		boosted = false
 	})
 	return btn
 end
 
-local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, phaseOffset)
+local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
+	lbl.BackgroundColor3 = Color3.fromRGB(22, 29, 45)
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -147,11 +188,11 @@ local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, phase
 	lbl.Font = fontEnum or Enum.Font.GothamBlack
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-	styleRainbowCell(lbl, 5, phaseOffset)
-	table.insert(rainbowLabels, {
+	styleCell(lbl, 6, offset)
+	table.insert(rainbowTexts, {
 		obj = lbl,
-		offset = phaseOffset or 0,
-		activeBoost = false
+		offset = offset or 0,
+		boosted = false
 	})
 	return lbl
 end
@@ -159,29 +200,29 @@ end
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
 local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.05)
 local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.15)
-local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 172, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
+local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 178, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
 
 -- الصف الثاني: رفع ارتفاع، زيادة سرعة، وحقوق أحمد مطور
 local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.35)
 local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.45)
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 172, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 178, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
 
 -- الصف الثالث: خفض ارتفاع، تقليل سرعة، عداد السرعة، وزر الطيران
 local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.65)
 local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.75)
-local speedLbl = makeCellLabel(panel, tostring(flySpeed), 90, ROW_H * 2, 54, ROW_H, 13, Enum.Font.GothamBlack, 0.85)
-local flyToggleBtn = makeCellButton(panel, "الطيران", 144, ROW_H * 2, 118, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
+local speedLbl = makeCellLabel(panel, tostring(flySpeed), 90, ROW_H * 2, 56, ROW_H, 13, Enum.Font.GothamBlack, 0.85)
+local flyToggleBtn = makeCellButton(panel, "الطيران", 146, ROW_H * 2, 122, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
 
-local function setLabelBoost(targetObj, isBoosted)
-	for _, item in ipairs(rainbowLabels) do
-		if item.obj == targetObj then
-			item.activeBoost = isBoosted
+local function setBoost(targetObj, state)
+	for _, entry in ipairs(rainbowTexts) do
+		if entry.obj == targetObj then
+			entry.boosted = state
 			break
 		end
 	end
 end
 
-local function restoreCharacterCollisions()
+local function restoreCollisions()
 	for part, oldState in pairs(savedCanCollide) do
 		if part and part.Parent then
 			pcall(function()
@@ -192,7 +233,7 @@ local function restoreCharacterCollisions()
 	savedCanCollide = {}
 end
 
-local function applyCharacterNoclip()
+local function applyNoclip()
 	local char = player.Character
 	if not char then return end
 	for _, part in ipairs(char:GetDescendants()) do
@@ -205,13 +246,13 @@ local function applyCharacterNoclip()
 	end
 end
 
-local function refreshNoclipVisual()
+local function refreshNoclipUi()
 	if noclipEnabled then
 		noclipBtn.Text = "اختراق الجدران: ON"
-		setLabelBoost(noclipBtn, true)
+		setBoost(noclipBtn, true)
 	else
 		noclipBtn.Text = "اختراق الجدران"
-		setLabelBoost(noclipBtn, false)
+		setBoost(noclipBtn, false)
 	end
 end
 
@@ -219,18 +260,25 @@ local function stopFlight()
 	flyEnabled = false
 	verticalAdjust = 0
 	flyToggleBtn.Text = "الطيران"
-	setLabelBoost(flyToggleBtn, false)
+	setBoost(flyToggleBtn, false)
 
 	if bv then bv:Destroy() bv = nil end
 	if bg then bg:Destroy() bg = nil end
 
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if hum then
 		hum.PlatformStand = false
+		hum.AutoRotate = true
+	end
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end
 
 	if not noclipEnabled then
-		restoreCharacterCollisions()
+		restoreCollisions()
 	end
 end
 
@@ -243,7 +291,12 @@ local function startFlight()
 	stopFlight()
 	flyEnabled = true
 	flyToggleBtn.Text = "طيران: ON"
-	setLabelBoost(flyToggleBtn, true)
+	setBoost(flyToggleBtn, true)
+
+	hum.PlatformStand = false
+	hum.AutoRotate = false
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
 
 	bv = Instance.new("BodyVelocity")
 	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
@@ -252,9 +305,9 @@ local function startFlight()
 
 	bg = Instance.new("BodyGyro")
 	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-	bg.P = 3000
-	bg.D = 250
-	bg.CFrame = root.CFrame
+	bg.P = 2800
+	bg.D = 260
+	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
 
@@ -265,21 +318,21 @@ end
 closeBtn.Activated:Connect(function()
 	stopFlight()
 	noclipEnabled = false
-	restoreCharacterCollisions()
+	restoreCollisions()
 	gui:Destroy()
 end)
 
 minBtn.Activated:Connect(function()
 	minimized = not minimized
-	local showRest = not minimized
-	noclipBtn.Visible = showRest
-	upBtn.Visible = showRest
-	plusBtn.Visible = showRest
-	brandLbl.Visible = showRest
-	downBtn.Visible = showRest
-	minusBtn.Visible = showRest
-	speedLbl.Visible = showRest
-	flyToggleBtn.Visible = showRest
+	local showItems = not minimized
+	noclipBtn.Visible = showItems
+	upBtn.Visible = showItems
+	plusBtn.Visible = showItems
+	brandLbl.Visible = showItems
+	downBtn.Visible = showItems
+	minusBtn.Visible = showItems
+	speedLbl.Visible = showItems
+	flyToggleBtn.Visible = showItems
 
 	if minimized then
 		minBtn.Text = "+"
@@ -292,11 +345,11 @@ end)
 
 noclipBtn.Activated:Connect(function()
 	noclipEnabled = not noclipEnabled
-	refreshNoclipVisual()
+	refreshNoclipUi()
 	if noclipEnabled then
-		applyCharacterNoclip()
+		applyNoclip()
 	elseif not flyEnabled then
-		restoreCharacterCollisions()
+		restoreCollisions()
 	end
 end)
 
@@ -340,21 +393,21 @@ end)
 
 RunService.Stepped:Connect(function()
 	if noclipEnabled or flyEnabled then
-		pcall(applyCharacterNoclip)
+		pcall(applyNoclip)
 	end
 end)
 
 RunService.RenderStepped:Connect(function(dt)
-	local clockPhase = (os.clock() * 0.28) % 1
+	local phase = (os.clock() * 0.25) % 1
 
-	for _, item in ipairs(rainbowStrokes) do
-		item.gradient.Color = makeRainbowColorSequence((clockPhase + item.offset) % 1)
+	for _, entry in ipairs(rainbowGradients) do
+		entry.grad.Color = makeRainbowSequence((phase + entry.offset) % 1)
 	end
 
-	for _, item in ipairs(rainbowLabels) do
-		local hue = (clockPhase + item.offset) % 1
-		local sat = item.activeBoost and 0.45 or 0.78
-		item.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
+	for _, entry in ipairs(rainbowTexts) do
+		local hue = (phase + entry.offset) % 1
+		local sat = entry.boosted and 0.25 or 0.55
+		entry.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
 	end
 
 	if brandLbl.Text ~= SCRIPT_BRAND then
@@ -367,9 +420,13 @@ RunService.RenderStepped:Connect(function(dt)
 	if not char or not hum or not root then return end
 
 	if flyEnabled and bv and bg then
+		hum.PlatformStand = false
+		hum.AutoRotate = false
+
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
 		local right = Camera.CFrame.RightVector
+
 		local flatLook = Vector3.new(look.X, 0, look.Z)
 		local flatRight = Vector3.new(right.X, 0, right.Z)
 		if flatLook.Magnitude > 0 then flatLook = flatLook.Unit end
@@ -378,25 +435,29 @@ RunService.RenderStepped:Connect(function(dt)
 		local forwardAmt = move:Dot(flatLook)
 		local rightAmt = move:Dot(flatRight)
 
-		local dir = (flatRight * rightAmt) + (look * forwardAmt)
+		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
 		if verticalAdjust ~= 0 then
 			dir = dir + Vector3.new(0, verticalAdjust * 0.9, 0)
 		end
 
-		local desiredVel = Vector3.zero
+		local targetVel = Vector3.zero
 		if dir.Magnitude > 0 then
-			desiredVel = dir.Unit * flySpeed
+			targetVel = dir.Unit * flySpeed
 		end
 
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
-		bv.Velocity = bv.Velocity:Lerp(desiredVel, math.clamp(safeDt * 18, 0.15, 0.85))
-		bg.CFrame = CFrame.lookAt(root.Position, root.Position + look)
+		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 16, 0.15, 0.85))
+
+		-- إبقاء وضع الشخصية مستقيماً وأنيقاً أثناء الطيران في جميع المابات
+		local faceDir = flatLook.Magnitude > 0.05 and flatLook or Vector3.new(0, 0, -1)
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceDir)
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.15, 0.8))
 	end
 end)
 
 player.CharacterAdded:Connect(function()
 	stopFlight()
 	noclipEnabled = false
-	refreshNoclipVisual()
-	restoreCharacterCollisions()
+	refreshNoclipUi()
+	restoreCollisions()
 end)
