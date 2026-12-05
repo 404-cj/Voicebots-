@@ -1,1 +1,255 @@
-loadstring(game:HttpGet("https://raw.githubusercontent.com/404-cj/Voicebots-/main/ahmad.lua.txt"))()
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local Camera = workspace.CurrentCamera
+
+local SCRIPT_BRAND = "حقوق احمد مطور"
+local SCRIPT_CREDIT = "حقوق احمد مطور • ديسكورد: 8ypv"
+
+local player = Players.LocalPlayer
+local flyEnabled = false
+local minimized = false
+local flySpeed = 65
+local minSpeed = 20
+local maxSpeed = 240
+local speedStep = 15
+local verticalAdjust = 0
+
+local bv, bg
+
+pcall(function()
+	StarterGui:SetCore("SendNotification", {
+		Title = "مرحباً بك",
+		Text = SCRIPT_CREDIT,
+		Duration = 4
+	})
+end)
+
+local playerGui = player:WaitForChild("PlayerGui")
+local oldGui = playerGui:FindFirstChild("AhmadDeveloperFlyGrid")
+if oldGui then
+	pcall(function() oldGui:Destroy() end)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AhmadDeveloperFlyGrid"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
+
+local panel = Instance.new("Frame")
+panel.Name = "MainGridPanel"
+panel.Size = UDim2.new(0, 276, 0, 108)
+panel.Position = UDim2.new(0.5, -138, 0.42, -54)
+panel.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Draggable = true
+panel.Parent = gui
+
+local function styleRedBox(obj, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromRGB(220, 15, 25)
+	s.Thickness = thickness or 2
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+end
+
+styleRedBox(panel, 2.2)
+
+local function makeCellButton(parent, text, x, y, w, h, textColor, fontSize)
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, x, 0, y)
+	btn.Size = UDim2.new(0, w, 0, h)
+	btn.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+	btn.BorderSizePixel = 0
+	btn.Text = text
+	btn.TextColor3 = textColor or Color3.fromRGB(235, 35, 45)
+	btn.TextSize = fontSize or 16
+	btn.Font = Enum.Font.GothamBold
+	btn.Parent = parent
+	styleRedBox(btn, 1.8)
+	return btn
+end
+
+local function makeCellLabel(parent, text, x, y, w, h, textColor, fontSize)
+	local lbl = Instance.new("TextLabel")
+	lbl.Position = UDim2.new(0, x, 0, y)
+	lbl.Size = UDim2.new(0, w, 0, h)
+	lbl.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+	lbl.BorderSizePixel = 0
+	lbl.Text = text
+	lbl.TextColor3 = textColor or Color3.fromRGB(235, 35, 45)
+	lbl.TextSize = fontSize or 14
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = parent
+	styleRedBox(lbl, 1.8)
+	return lbl
+end
+
+-- الصف الأول: إغلاق وتصغير
+local closeBtn = makeCellButton(panel, "×", 0, 0, 52, 36, Color3.fromRGB(240, 35, 45), 20)
+local minBtn = makeCellButton(panel, "—", 52, 0, 56, 36, Color3.fromRGB(240, 35, 45), 18)
+
+-- الصف الثاني: رفع ارتفاع، زيادة سرعة، وحقوق أحمد مطور
+local upBtn = makeCellButton(panel, "↑", 0, 36, 52, 36, Color3.fromRGB(225, 35, 45), 18)
+local plusBtn = makeCellButton(panel, "+", 52, 36, 56, 36, Color3.fromRGB(240, 35, 45), 20)
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 108, 36, 168, 36, Color3.fromRGB(240, 40, 50), 14)
+
+-- الصف الثالث: خفض ارتفاع، تقليل سرعة، مؤشر السرعة، وزر الطيران
+local downBtn = makeCellButton(panel, "↓", 0, 72, 52, 36, Color3.fromRGB(225, 35, 45), 18)
+local minusBtn = makeCellButton(panel, "—", 52, 72, 56, 36, Color3.fromRGB(240, 35, 45), 18)
+local speedLbl = makeCellLabel(panel, tostring(flySpeed), 108, 72, 54, 36, Color3.fromRGB(240, 40, 50), 16)
+local flyToggleBtn = makeCellButton(panel, "الطيران", 162, 72, 114, 36, Color3.fromRGB(235, 35, 45), 15)
+
+local function stopFlight()
+	flyEnabled = false
+	verticalAdjust = 0
+	flyToggleBtn.Text = "الطيران"
+	flyToggleBtn.TextColor3 = Color3.fromRGB(235, 35, 45)
+	if bv then bv:Destroy() bv = nil end
+	if bg then bg:Destroy() bg = nil end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = false
+	end
+end
+
+local function startFlight()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root then return end
+
+	stopFlight()
+	flyEnabled = true
+	flyToggleBtn.Text = "الطيران: ON"
+	flyToggleBtn.TextColor3 = Color3.fromRGB(255, 95, 105)
+	hum.PlatformStand = true
+
+	bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.one * 1e6
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+
+	bg = Instance.new("BodyGyro")
+	bg.MaxTorque = Vector3.one * 1e6
+	bg.P = 3500
+	bg.CFrame = root.CFrame
+	bg.Parent = root
+end
+
+local function refreshSpeedText()
+	speedLbl.Text = tostring(flySpeed)
+end
+
+closeBtn.Activated:Connect(function()
+	stopFlight()
+	gui:Destroy()
+end)
+
+minBtn.Activated:Connect(function()
+	minimized = not minimized
+	if minimized then
+		upBtn.Visible = false
+		plusBtn.Visible = false
+		brandLbl.Visible = false
+		downBtn.Visible = false
+		minusBtn.Visible = false
+		speedLbl.Visible = false
+		flyToggleBtn.Visible = false
+		minBtn.Text = "+"
+		panel.Size = UDim2.new(0, 108, 0, 36)
+	else
+		upBtn.Visible = true
+		plusBtn.Visible = true
+		brandLbl.Visible = true
+		downBtn.Visible = true
+		minusBtn.Visible = true
+		speedLbl.Visible = true
+		flyToggleBtn.Visible = true
+		minBtn.Text = "—"
+		panel.Size = UDim2.new(0, 276, 0, 108)
+	end
+end)
+
+plusBtn.Activated:Connect(function()
+	flySpeed = math.clamp(flySpeed + speedStep, minSpeed, maxSpeed)
+	refreshSpeedText()
+end)
+
+minusBtn.Activated:Connect(function()
+	flySpeed = math.clamp(flySpeed - speedStep, minSpeed, maxSpeed)
+	refreshSpeedText()
+end)
+
+upBtn.MouseButton1Down:Connect(function()
+	verticalAdjust = 1
+end)
+upBtn.MouseButton1Up:Connect(function()
+	verticalAdjust = 0
+end)
+upBtn.MouseLeave:Connect(function()
+	verticalAdjust = 0
+end)
+
+downBtn.MouseButton1Down:Connect(function()
+	verticalAdjust = -1
+end)
+downBtn.MouseButton1Up:Connect(function()
+	verticalAdjust = 0
+end)
+downBtn.MouseLeave:Connect(function()
+	verticalAdjust = 0
+end)
+
+flyToggleBtn.Activated:Connect(function()
+	if flyEnabled then
+		stopFlight()
+	else
+		startFlight()
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if brandLbl.Text ~= SCRIPT_BRAND then
+		brandLbl.Text = SCRIPT_BRAND
+	end
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not root then return end
+
+	if flyEnabled and bv and bg then
+		local move = hum.MoveDirection
+		local look = Camera.CFrame.LookVector
+		local right = Camera.CFrame.RightVector
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		local flatRight = Vector3.new(right.X, 0, right.Z)
+		if flatLook.Magnitude > 0 then flatLook = flatLook.Unit end
+		if flatRight.Magnitude > 0 then flatRight = flatRight.Unit end
+
+		local forwardAmt = move:Dot(flatLook)
+		local rightAmt = move:Dot(flatRight)
+
+		local dir = (flatRight * rightAmt) + (look * forwardAmt)
+		if verticalAdjust ~= 0 then
+			dir = dir + Vector3.new(0, verticalAdjust * 0.85, 0)
+		end
+
+		if dir.Magnitude > 0 then
+			bv.Velocity = dir.Unit * flySpeed
+		else
+			bv.Velocity = Vector3.zero
+		end
+
+		bg.CFrame = CFrame.lookAt(root.Position, root.Position + look)
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	stopFlight()
+end)
