@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
 local Camera = workspace.CurrentCamera
 
 local SCRIPT_BRAND = "حقوق احمد مطور"
@@ -11,7 +12,7 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local minimized = false
-local flySpeed = 165
+local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
@@ -22,9 +23,11 @@ local rainbowStrokes = {}
 local rainbowTextObjs = {}
 local bv, bg
 
-local PANEL_W = 276
-local PANEL_H = 114
-local ROW_H = PANEL_H / 3
+local PANEL_W = 278
+local PANEL_H = 122
+local TOP_DRAG_H = 26
+local GRID_H = PANEL_H - TOP_DRAG_H
+local ROW_H = GRID_H / 3
 
 pcall(function()
 	StarterGui:SetCore("SendNotification", {
@@ -81,6 +84,59 @@ local function addRainbowStroke(obj, thickness, radius, offset)
 	return s
 end
 
+-- لوحة التحميل عند بدء تشغيل السكربت
+local loadingFrame = Instance.new("Frame")
+loadingFrame.Name = "LoadingCard"
+loadingFrame.Size = UDim2.new(0, 236, 0, 88)
+loadingFrame.Position = UDim2.new(0.5, -118, 0.5, -44)
+loadingFrame.BackgroundColor3 = Color3.fromRGB(24, 42, 78)
+loadingFrame.BackgroundTransparency = 0
+loadingFrame.BorderSizePixel = 0
+loadingFrame.Parent = gui
+addRainbowStroke(loadingFrame, 2.4, 10, 0.1)
+
+local loadTitle = Instance.new("TextLabel")
+loadTitle.Size = UDim2.new(1, -16, 0, 28)
+loadTitle.Position = UDim2.new(0, 8, 0, 8)
+loadTitle.BackgroundTransparency = 1
+loadTitle.Text = "جاري تحميل السكربت..."
+loadTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+loadTitle.TextSize = 13
+loadTitle.Font = Enum.Font.GothamBlack
+loadTitle.Parent = loadingFrame
+table.insert(rainbowTextObjs, { obj = loadTitle, offset = 0.2, active = true })
+
+local loadSub = Instance.new("TextLabel")
+loadSub.Size = UDim2.new(1, -16, 0, 18)
+loadSub.Position = UDim2.new(0, 8, 0, 34)
+loadSub.BackgroundTransparency = 1
+loadSub.Text = SCRIPT_BRAND
+loadSub.TextColor3 = Color3.fromRGB(220, 238, 255)
+loadSub.TextSize = 11
+loadSub.Font = Enum.Font.GothamBold
+loadSub.Parent = loadingFrame
+table.insert(rainbowTextObjs, { obj = loadSub, offset = 0.5, active = false })
+
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -24, 0, 10)
+barBg.Position = UDim2.new(0, 12, 0, 62)
+barBg.BackgroundColor3 = Color3.fromRGB(16, 28, 54)
+barBg.BackgroundTransparency = 0
+barBg.BorderSizePixel = 0
+barBg.Parent = loadingFrame
+Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0, 0, 1, 0)
+barFill.Position = UDim2.new(0, 0, 0, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(95, 185, 255)
+barFill.BackgroundTransparency = 0
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+addRainbowStroke(barFill, 1.2, 999, 0.75)
+
+-- اللوحة الرئيسية
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -89,23 +145,42 @@ panel.BackgroundColor3 = Color3.fromRGB(24, 42, 78)
 panel.BackgroundTransparency = 0
 panel.BorderSizePixel = 0
 panel.Active = true
+panel.Visible = false
 panel.Parent = gui
 addRainbowStroke(panel, 2.5, 9, 0)
 
--- تحريك حر للوحة في أي مكان على الشاشة (لمس + ماوس)
+-- زر السحب العلوي المخصص لتحريك اللوحة لأي مكان
+local dragHandleBtn = Instance.new("TextButton")
+dragHandleBtn.Name = "TopDragHandle"
+dragHandleBtn.Position = UDim2.new(0, 0, 0, 0)
+dragHandleBtn.Size = UDim2.new(1, 0, 0, TOP_DRAG_H)
+dragHandleBtn.BackgroundColor3 = Color3.fromRGB(32, 56, 102)
+dragHandleBtn.BackgroundTransparency = 0
+dragHandleBtn.BorderSizePixel = 0
+dragHandleBtn.Text = "⋮⋮  سحب لتحريك القائمة  ⋮⋮"
+dragHandleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+dragHandleBtn.TextSize = 11
+dragHandleBtn.Font = Enum.Font.GothamBlack
+dragHandleBtn.AutoButtonColor = false
+dragHandleBtn.Parent = panel
+addRainbowStroke(dragHandleBtn, 1.6, 7, 0.12)
+table.insert(rainbowTextObjs, { obj = dragHandleBtn, offset = 0.12, active = false })
+
 local dragging = false
 local activeDragInput = nil
 local dragStart = Vector2.zero
 local startPos = UDim2.new()
 
-panel.InputBegan:Connect(function(input)
+local function startDragFromInput(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
 		activeDragInput = input
 		dragStart = Vector2.new(input.Position.X, input.Position.Y)
 		startPos = panel.Position
 	end
-end)
+end
+
+dragHandleBtn.InputBegan:Connect(startDragFromInput)
 
 UserInputService.InputChanged:Connect(function(input)
 	if dragging and input == activeDragInput then
@@ -127,6 +202,13 @@ UserInputService.InputEnded:Connect(function(input)
 		activeDragInput = nil
 	end
 end)
+
+local gridHolder = Instance.new("Frame")
+gridHolder.Name = "GridHolder"
+gridHolder.Position = UDim2.new(0, 0, 0, TOP_DRAG_H)
+gridHolder.Size = UDim2.new(1, 0, 0, GRID_H)
+gridHolder.BackgroundTransparency = 1
+gridHolder.Parent = panel
 
 local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, offset, bgColor)
 	local btn = Instance.new("TextButton")
@@ -172,18 +254,18 @@ local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 end
 
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
-local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.08, Color3.fromRGB(45, 70, 122))
-local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.18, Color3.fromRGB(40, 64, 114))
-local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 186, ROW_H, 12, Enum.Font.GothamBlack, 0.28, Color3.fromRGB(34, 58, 106))
+local closeBtn = makeCellButton(gridHolder, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.08, Color3.fromRGB(45, 70, 122))
+local minBtn = makeCellButton(gridHolder, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.18, Color3.fromRGB(40, 64, 114))
+local noclipBtn = makeCellButton(gridHolder, "اختراق الجدران", 90, 0, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.28, Color3.fromRGB(34, 58, 106))
 
 -- الصف الثاني: رفع ارتفاع، زيادة/تحديد سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.38, Color3.fromRGB(36, 60, 110))
-local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.48, Color3.fromRGB(40, 66, 118))
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 186, ROW_H, 12, Enum.Font.GothamBlack, 0.58, Color3.fromRGB(30, 52, 96))
+local upBtn = makeCellButton(gridHolder, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.38, Color3.fromRGB(36, 60, 110))
+local plusBtn = makeCellButton(gridHolder, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.48, Color3.fromRGB(40, 66, 118))
+local brandLbl = makeCellLabel(gridHolder, SCRIPT_BRAND, 90, ROW_H, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.58, Color3.fromRGB(30, 52, 96))
 
 -- الصف الثالث: خفض ارتفاع، تقليل سرعة، إدخال رقم السرعة مباشرة، وزر الطيران
-local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.68, Color3.fromRGB(36, 60, 110))
-local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.78, Color3.fromRGB(40, 64, 114))
+local downBtn = makeCellButton(gridHolder, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.68, Color3.fromRGB(36, 60, 110))
+local minusBtn = makeCellButton(gridHolder, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.78, Color3.fromRGB(40, 64, 114))
 
 local speedInput = Instance.new("TextBox")
 speedInput.Position = UDim2.new(0, 90, 0, ROW_H * 2)
@@ -198,7 +280,7 @@ speedInput.PlaceholderColor3 = Color3.fromRGB(205, 228, 255)
 speedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
 speedInput.TextSize = 13
 speedInput.Font = Enum.Font.GothamBlack
-speedInput.Parent = panel
+speedInput.Parent = gridHolder
 addRainbowStroke(speedInput, 1.8, 6, 0.88)
 table.insert(rainbowTextObjs, {
 	obj = speedInput,
@@ -206,7 +288,7 @@ table.insert(rainbowTextObjs, {
 	active = false
 })
 
-local flyToggleBtn = makeCellButton(panel, "الطيران", 150, ROW_H * 2, 126, ROW_H, 12, Enum.Font.GothamBlack, 0.96, Color3.fromRGB(34, 58, 106))
+local flyToggleBtn = makeCellButton(gridHolder, "الطيران", 150, ROW_H * 2, 128, ROW_H, 12, Enum.Font.GothamBlack, 0.96, Color3.fromRGB(34, 58, 106))
 
 -- شريط مباشر لكتابة وتثبيت رقم السرعة بوضوح
 local customSpeedBar = Instance.new("Frame")
@@ -350,7 +432,7 @@ local function startFlight()
 	setObjActive(flyToggleBtn, true)
 
 	hum.PlatformStand = false
-	hum.AutoRotate = false
+	hum.AutoRotate = true
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
 
@@ -360,9 +442,9 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-	bg.P = 2800
-	bg.D = 260
+	bg.MaxTorque = Vector3.new(1e4, 0, 1e4)
+	bg.P = 2200
+	bg.D = 240
 	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
@@ -377,18 +459,11 @@ end)
 minBtn.Activated:Connect(function()
 	minimized = not minimized
 	local showAll = not minimized
-	noclipBtn.Visible = showAll
-	upBtn.Visible = showAll
-	plusBtn.Visible = showAll
-	brandLbl.Visible = showAll
-	downBtn.Visible = showAll
-	minusBtn.Visible = showAll
-	speedInput.Visible = showAll
-	flyToggleBtn.Visible = showAll
+	gridHolder.Visible = showAll
 	if minimized then
 		customSpeedBar.Visible = false
 		minBtn.Text = "+"
-		panel.Size = UDim2.new(0, 90, 0, ROW_H)
+		panel.Size = UDim2.new(0, PANEL_W, 0, TOP_DRAG_H)
 	else
 		minBtn.Text = "—"
 		panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -493,7 +568,6 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if flyEnabled and bv and bg then
 		hum.PlatformStand = false
-		hum.AutoRotate = false
 
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
@@ -521,7 +595,7 @@ RunService.RenderStepped:Connect(function(dt)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
 		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 16, 0.15, 0.85))
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.15, 0.85))
 	end
 end)
 
@@ -530,4 +604,18 @@ player.CharacterAdded:Connect(function()
 	noclipEnabled = false
 	refreshNoclipState()
 	restoreCollisions()
+end)
+
+-- تشغيل لوحة التحميل ثم إظهار لوحة التحكم
+task.spawn(function()
+	local fillTween = TweenService:Create(
+		barFill,
+		TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = UDim2.new(1, 0, 1, 0) }
+	)
+	fillTween:Play()
+	fillTween.Completed:Wait()
+	task.wait(0.15)
+	loadingFrame:Destroy()
+	panel.Visible = true
 end)
