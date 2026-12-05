@@ -8,6 +8,7 @@ local SCRIPT_CREDIT = "حقوق احمد مطور • ديسكورد: 8ypv"
 
 local player = Players.LocalPlayer
 local flyEnabled = false
+local noclipEnabled = false
 local minimized = false
 local flySpeed = 65
 local minSpeed = 20
@@ -15,7 +16,14 @@ local maxSpeed = 240
 local speedStep = 15
 local verticalAdjust = 0
 
+local lastSafeCFrame = nil
+local fallCooldown = 0
+local savedCanCollide = {}
 local bv, bg
+
+local PANEL_W = 212
+local PANEL_H = 84
+local CELL_H = 28
 
 pcall(function()
 	StarterGui:SetCore("SendNotification", {
@@ -40,36 +48,42 @@ gui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
-panel.Size = UDim2.new(0, 276, 0, 108)
-panel.Position = UDim2.new(0.5, -138, 0.42, -54)
-panel.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
+panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.36, 0)
+panel.BackgroundColor3 = Color3.fromRGB(9, 10, 13)
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Draggable = true
 panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 5)
 
-local function styleRedBox(obj, thickness)
+local function styleRedBox(obj, thickness, radius)
+	if radius then
+		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
+	end
 	local s = Instance.new("UIStroke")
-	s.Color = Color3.fromRGB(220, 15, 25)
-	s.Thickness = thickness or 2
+	s.Color = Color3.fromRGB(225, 22, 34)
+	s.Thickness = thickness or 1.4
+	s.Transparency = 0.08
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
+	return s
 end
 
-styleRedBox(panel, 2.2)
+styleRedBox(panel, 1.8, 5)
 
 local function makeCellButton(parent, text, x, y, w, h, textColor, fontSize)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+	btn.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
 	btn.BorderSizePixel = 0
 	btn.Text = text
-	btn.TextColor3 = textColor or Color3.fromRGB(235, 35, 45)
-	btn.TextSize = fontSize or 16
+	btn.TextColor3 = textColor or Color3.fromRGB(240, 42, 54)
+	btn.TextSize = fontSize or 13
 	btn.Font = Enum.Font.GothamBold
 	btn.Parent = parent
-	styleRedBox(btn, 1.8)
+	styleRedBox(btn, 1.3, 3)
 	return btn
 end
 
@@ -77,43 +91,84 @@ local function makeCellLabel(parent, text, x, y, w, h, textColor, fontSize)
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+	lbl.BackgroundColor3 = Color3.fromRGB(12, 13, 18)
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
-	lbl.TextColor3 = textColor or Color3.fromRGB(235, 35, 45)
-	lbl.TextSize = fontSize or 14
+	lbl.TextColor3 = textColor or Color3.fromRGB(245, 48, 60)
+	lbl.TextSize = fontSize or 11
 	lbl.Font = Enum.Font.GothamBold
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-	styleRedBox(lbl, 1.8)
+	styleRedBox(lbl, 1.3, 3)
 	return lbl
 end
 
--- الصف الأول: إغلاق وتصغير
-local closeBtn = makeCellButton(panel, "×", 0, 0, 52, 36, Color3.fromRGB(240, 35, 45), 20)
-local minBtn = makeCellButton(panel, "—", 52, 0, 56, 36, Color3.fromRGB(240, 35, 45), 18)
+-- الصف الأول: إغلاق، تصغير، واختراق الجدران
+local closeBtn = makeCellButton(panel, "×", 0, 0, 38, CELL_H, Color3.fromRGB(245, 45, 58), 15)
+local minBtn = makeCellButton(panel, "—", 38, 0, 40, CELL_H, Color3.fromRGB(245, 45, 58), 14)
+local noclipBtn = makeCellButton(panel, "اختراق", 78, 0, 134, CELL_H, Color3.fromRGB(240, 45, 58), 11)
 
 -- الصف الثاني: رفع ارتفاع، زيادة سرعة، وحقوق أحمد مطور
-local upBtn = makeCellButton(panel, "↑", 0, 36, 52, 36, Color3.fromRGB(225, 35, 45), 18)
-local plusBtn = makeCellButton(panel, "+", 52, 36, 56, 36, Color3.fromRGB(240, 35, 45), 20)
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 108, 36, 168, 36, Color3.fromRGB(240, 40, 50), 14)
+local upBtn = makeCellButton(panel, "↑", 0, CELL_H, 38, CELL_H, Color3.fromRGB(235, 45, 58), 14)
+local plusBtn = makeCellButton(panel, "+", 38, CELL_H, 40, CELL_H, Color3.fromRGB(245, 45, 58), 15)
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 78, CELL_H, 134, CELL_H, Color3.fromRGB(250, 52, 65), 11)
 
--- الصف الثالث: خفض ارتفاع، تقليل سرعة، مؤشر السرعة، وزر الطيران
-local downBtn = makeCellButton(panel, "↓", 0, 72, 52, 36, Color3.fromRGB(225, 35, 45), 18)
-local minusBtn = makeCellButton(panel, "—", 52, 72, 56, 36, Color3.fromRGB(240, 35, 45), 18)
-local speedLbl = makeCellLabel(panel, tostring(flySpeed), 108, 72, 54, 36, Color3.fromRGB(240, 40, 50), 16)
-local flyToggleBtn = makeCellButton(panel, "الطيران", 162, 72, 114, 36, Color3.fromRGB(235, 35, 45), 15)
+-- الصف الثالث: خفض ارتفاع، تقليل سرعة، عداد السرعة، وزر الطيران
+local downBtn = makeCellButton(panel, "↓", 0, CELL_H * 2, 38, CELL_H, Color3.fromRGB(235, 45, 58), 14)
+local minusBtn = makeCellButton(panel, "—", 38, CELL_H * 2, 40, CELL_H, Color3.fromRGB(245, 45, 58), 14)
+local speedLbl = makeCellLabel(panel, tostring(flySpeed), 78, CELL_H * 2, 42, CELL_H, Color3.fromRGB(250, 52, 65), 12)
+local flyToggleBtn = makeCellButton(panel, "الطيران", 120, CELL_H * 2, 92, CELL_H, Color3.fromRGB(240, 45, 58), 11)
+
+local function restoreCharacterCollisions()
+	for part, oldState in pairs(savedCanCollide) do
+		if part and part.Parent then
+			pcall(function()
+				part.CanCollide = oldState
+			end)
+		end
+	end
+	savedCanCollide = {}
+end
+
+local function applyCharacterNoclip()
+	local char = player.Character
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if savedCanCollide[part] == nil then
+				savedCanCollide[part] = part.CanCollide
+			end
+			part.CanCollide = false
+		end
+	end
+end
+
+local function refreshNoclipVisual()
+	if noclipEnabled then
+		noclipBtn.Text = "اختراق: ON"
+		noclipBtn.TextColor3 = Color3.fromRGB(255, 115, 125)
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(36, 14, 18)
+	else
+		noclipBtn.Text = "اختراق"
+		noclipBtn.TextColor3 = Color3.fromRGB(240, 45, 58)
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	end
+end
 
 local function stopFlight()
 	flyEnabled = false
 	verticalAdjust = 0
 	flyToggleBtn.Text = "الطيران"
-	flyToggleBtn.TextColor3 = Color3.fromRGB(235, 35, 45)
+	flyToggleBtn.TextColor3 = Color3.fromRGB(240, 45, 58)
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
 	if bv then bv:Destroy() bv = nil end
 	if bg then bg:Destroy() bg = nil end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.PlatformStand = false
+	end
+	if not noclipEnabled then
+		restoreCharacterCollisions()
 	end
 end
 
@@ -125,8 +180,9 @@ local function startFlight()
 
 	stopFlight()
 	flyEnabled = true
-	flyToggleBtn.Text = "الطيران: ON"
-	flyToggleBtn.TextColor3 = Color3.fromRGB(255, 95, 105)
+	flyToggleBtn.Text = "طيران: ON"
+	flyToggleBtn.TextColor3 = Color3.fromRGB(255, 115, 125)
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(36, 14, 18)
 	hum.PlatformStand = true
 
 	bv = Instance.new("BodyVelocity")
@@ -141,37 +197,93 @@ local function startFlight()
 	bg.Parent = root
 end
 
+local function applyAutoProtections(char, hum, root, dt)
+	if fallCooldown > 0 then
+		fallCooldown = math.max(0, fallCooldown - dt)
+	end
+
+	-- إزالة قوى الدفع والرمي الخارجية
+	for _, child in ipairs(root:GetChildren()) do
+		if child ~= bv and child ~= bg and (
+			child:IsA("BodyVelocity")
+			or child:IsA("BodyGyro")
+			or child:IsA("BodyThrust")
+			or child:IsA("LinearVelocity")
+			or child:IsA("VectorForce")
+		) then
+			child:Destroy()
+		end
+	end
+
+	-- منع السقوط الأرضي والارتداد العشوائي
+	hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+	if not flyEnabled and hum.PlatformStand then
+		hum.PlatformStand = false
+	end
+
+	-- الحد من السرعات المفرطة أو الدوران العشوائي
+	local vel = root.AssemblyLinearVelocity
+	if vel.Magnitude > 260 then
+		root.AssemblyLinearVelocity = vel.Unit * 140
+	end
+	if root.AssemblyAngularVelocity.Magnitude > 60 then
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+
+	-- إنقاذ تلقائي عند السقوط السريع أو الهبوط أسفل الخريطة
+	if not flyEnabled then
+		local isFallingFast = (vel.Y < -65) or (root.Position.Y < -35)
+		if isFallingFast and lastSafeCFrame and fallCooldown <= 0 then
+			fallCooldown = 0.85
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = lastSafeCFrame + Vector3.new(0, 2, 0)
+		elseif not isFallingFast and root.Position.Y > -20 and hum.FloorMaterial ~= Enum.Material.Air then
+			lastSafeCFrame = root.CFrame
+		end
+	end
+end
+
 local function refreshSpeedText()
 	speedLbl.Text = tostring(flySpeed)
 end
 
 closeBtn.Activated:Connect(function()
 	stopFlight()
+	noclipEnabled = false
+	restoreCharacterCollisions()
 	gui:Destroy()
 end)
 
 minBtn.Activated:Connect(function()
 	minimized = not minimized
+	local showRest = not minimized
+	noclipBtn.Visible = showRest
+	upBtn.Visible = showRest
+	plusBtn.Visible = showRest
+	brandLbl.Visible = showRest
+	downBtn.Visible = showRest
+	minusBtn.Visible = showRest
+	speedLbl.Visible = showRest
+	flyToggleBtn.Visible = showRest
+
 	if minimized then
-		upBtn.Visible = false
-		plusBtn.Visible = false
-		brandLbl.Visible = false
-		downBtn.Visible = false
-		minusBtn.Visible = false
-		speedLbl.Visible = false
-		flyToggleBtn.Visible = false
 		minBtn.Text = "+"
-		panel.Size = UDim2.new(0, 108, 0, 36)
+		panel.Size = UDim2.new(0, 78, 0, CELL_H)
 	else
-		upBtn.Visible = true
-		plusBtn.Visible = true
-		brandLbl.Visible = true
-		downBtn.Visible = true
-		minusBtn.Visible = true
-		speedLbl.Visible = true
-		flyToggleBtn.Visible = true
 		minBtn.Text = "—"
-		panel.Size = UDim2.new(0, 276, 0, 108)
+		panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
+	end
+end)
+
+noclipBtn.Activated:Connect(function()
+	noclipEnabled = not noclipEnabled
+	refreshNoclipVisual()
+	if noclipEnabled then
+		applyCharacterNoclip()
+	elseif not flyEnabled then
+		restoreCharacterCollisions()
 	end
 end)
 
@@ -213,7 +325,13 @@ flyToggleBtn.Activated:Connect(function()
 	end
 end)
 
-RunService.RenderStepped:Connect(function()
+RunService.Stepped:Connect(function()
+	if noclipEnabled or flyEnabled then
+		pcall(applyCharacterNoclip)
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
 	if brandLbl.Text ~= SCRIPT_BRAND then
 		brandLbl.Text = SCRIPT_BRAND
 	end
@@ -222,6 +340,8 @@ RunService.RenderStepped:Connect(function()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
+
+	pcall(applyAutoProtections, char, hum, root, dt)
 
 	if flyEnabled and bv and bg then
 		local move = hum.MoveDirection
@@ -252,4 +372,9 @@ end)
 
 player.CharacterAdded:Connect(function()
 	stopFlight()
+	noclipEnabled = false
+	refreshNoclipVisual()
+	restoreCharacterCollisions()
+	lastSafeCFrame = nil
+	fallCooldown = 0
 end)
