@@ -11,18 +11,18 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local minimized = false
-local flySpeed = 75
+local flySpeed = 165
 local minSpeed = 10
-local maxSpeed = 500
+local maxSpeed = 600
 local speedStep = 15
 local verticalAdjust = 0
 
 local savedCanCollide = {}
-local rainbowGradients = {}
-local rainbowTexts = {}
+local rainbowStrokes = {}
+local rainbowTextObjs = {}
 local bv, bg
 
-local PANEL_W = 272
+local PANEL_W = 276
 local PANEL_H = 114
 local ROW_H = PANEL_H / 3
 
@@ -44,6 +44,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "AhmadDeveloperFlyGrid"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
@@ -53,130 +54,107 @@ local function makeRainbowSequence(phase)
 	for i = 0, stops do
 		local t = i / stops
 		local hue = (t + phase) % 1
-		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.78, 1)))
+		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.85, 1)))
 	end
 	return ColorSequence.new(points)
 end
 
-local function attachRainbow(obj, offset)
+local function addRainbowStroke(obj, thickness, radius, offset)
+	if radius then
+		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
+	end
+	local s = Instance.new("UIStroke")
+	s.Thickness = thickness or 1.8
+	s.Transparency = 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+
 	local grad = Instance.new("UIGradient")
 	grad.Color = makeRainbowSequence(offset or 0)
-	grad.Rotation = 18
-	grad.Parent = obj
-	table.insert(rainbowGradients, {
+	grad.Rotation = 15
+	grad.Parent = s
+
+	table.insert(rainbowStrokes, {
 		grad = grad,
 		offset = offset or 0
 	})
-	return grad
+	return s
 end
 
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
 panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.34, 0)
-panel.BackgroundColor3 = Color3.fromRGB(24, 40, 72)
+panel.BackgroundColor3 = Color3.fromRGB(24, 42, 78)
 panel.BackgroundTransparency = 0
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 9)
+addRainbowStroke(panel, 2.5, 9, 0)
 
-local panelBgGrad = Instance.new("UIGradient")
-panelBgGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(32, 56, 98)),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 42, 78)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(38, 48, 92))
-})
-panelBgGrad.Rotation = 35
-panelBgGrad.Parent = panel
-
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Thickness = 2.4
-panelStroke.Transparency = 0
-panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-panelStroke.Parent = panel
-attachRainbow(panelStroke, 0)
-
--- سحب حر لأي مكان على الشاشة (لمس وماوس)
+-- تحريك حر للوحة في أي مكان على الشاشة (لمس + ماوس)
 local dragging = false
-local dragInput = nil
-local dragStartPos = Vector2.zero
-local panelStartPos = UDim2.new()
+local activeDragInput = nil
+local dragStart = Vector2.zero
+local startPos = UDim2.new()
 
 panel.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
-		dragInput = input
-		dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
-		panelStartPos = panel.Position
+		activeDragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startPos = panel.Position
 	end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if dragging and input == dragInput then
-		local currentPos = Vector2.new(input.Position.X, input.Position.Y)
-		local delta = currentPos - dragStartPos
-		local viewSize = Camera.ViewportSize
-		local maxX = math.max(0, viewSize.X - panel.AbsoluteSize.X)
-		local maxY = math.max(0, viewSize.Y - panel.AbsoluteSize.Y)
+	if dragging and input == activeDragInput then
+		local now = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = now - dragStart
+		local vp = Camera.ViewportSize
+		local maxX = math.max(0, vp.X - panel.AbsoluteSize.X)
+		local maxY = math.max(0, vp.Y - panel.AbsoluteSize.Y)
 
-		local newX = math.clamp(panelStartPos.X.Offset + delta.X, 0, maxX)
-		local newY = math.clamp(panelStartPos.Y.Offset + delta.Y, 0, maxY)
-		panel.Position = UDim2.new(0, newX, 0, newY)
+		local nx = math.clamp(startPos.X.Offset + delta.X, 0, maxX)
+		local ny = math.clamp(startPos.Y.Offset + delta.Y, 0, maxY)
+		panel.Position = UDim2.new(0, nx, 0, ny)
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if input == dragInput then
+	if input == activeDragInput then
 		dragging = false
-		dragInput = nil
+		activeDragInput = nil
 	end
 end)
 
-local function styleCell(obj, radius, offset)
-	Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius or 6)
-	local s = Instance.new("UIStroke")
-	s.Thickness = 1.6
-	s.Transparency = 0.04
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = obj
-	attachRainbow(s, offset or 0)
-
-	local g = Instance.new("UIGradient")
-	g.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(36, 62, 108)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(26, 48, 88)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(42, 54, 102))
-	})
-	g.Rotation = 45
-	g.Parent = obj
-end
-
-local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+local function makeCellButton(parent, text, x, y, w, h, fontSize, fontEnum, offset, bgColor)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(30, 52, 92)
+	btn.BackgroundColor3 = bgColor or Color3.fromRGB(34, 58, 106)
+	btn.BackgroundTransparency = 0
 	btn.BorderSizePixel = 0
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.TextSize = fontSize or 13
 	btn.Font = fontEnum or Enum.Font.GothamBlack
 	btn.Parent = parent
-	styleCell(btn, 6, offset)
-	table.insert(rainbowTexts, {
+	addRainbowStroke(btn, 1.8, 6, offset)
+	table.insert(rainbowTextObjs, {
 		obj = btn,
 		offset = offset or 0,
-		boosted = false
+		active = false
 	})
 	return btn
 end
 
-local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset, bgColor)
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(25, 44, 80)
+	lbl.BackgroundColor3 = bgColor or Color3.fromRGB(29, 50, 92)
+	lbl.BackgroundTransparency = 0
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -184,109 +162,113 @@ local function makeCellLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	lbl.Font = fontEnum or Enum.Font.GothamBlack
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-	styleCell(lbl, 6, offset)
-	table.insert(rainbowTexts, {
+	addRainbowStroke(lbl, 1.8, 6, offset)
+	table.insert(rainbowTextObjs, {
 		obj = lbl,
 		offset = offset or 0,
-		boosted = false
+		active = false
 	})
 	return lbl
 end
 
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
-local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.05)
-local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.15)
-local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.25)
+local closeBtn = makeCellButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.08, Color3.fromRGB(45, 70, 122))
+local minBtn = makeCellButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.18, Color3.fromRGB(40, 64, 114))
+local noclipBtn = makeCellButton(panel, "اختراق الجدران", 90, 0, 186, ROW_H, 12, Enum.Font.GothamBlack, 0.28, Color3.fromRGB(34, 58, 106))
 
 -- الصف الثاني: رفع ارتفاع، زيادة/تحديد سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.35)
-local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.45)
-local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.55)
+local upBtn = makeCellButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.38, Color3.fromRGB(36, 60, 110))
+local plusBtn = makeCellButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.48, Color3.fromRGB(40, 66, 118))
+local brandLbl = makeCellLabel(panel, SCRIPT_BRAND, 90, ROW_H, 186, ROW_H, 12, Enum.Font.GothamBlack, 0.58, Color3.fromRGB(30, 52, 96))
 
--- الصف الثالث: خفض ارتفاع، تقليل سرعة، شاشة السرعة (قابلة للضغط وكتابة رقم مخصص)، وزر الطيران
-local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.65)
-local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.75)
-local speedBox = Instance.new("TextBox")
-speedBox.Position = UDim2.new(0, 90, 0, ROW_H * 2)
-speedBox.Size = UDim2.new(0, 58, 0, ROW_H)
-speedBox.BackgroundColor3 = Color3.fromRGB(25, 44, 80)
-speedBox.BorderSizePixel = 0
-speedBox.ClearTextOnFocus = true
-speedBox.Text = tostring(flySpeed)
-speedBox.PlaceholderText = "رقم"
-speedBox.PlaceholderColor3 = Color3.fromRGB(185, 215, 255)
-speedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedBox.TextSize = 13
-speedBox.Font = Enum.Font.GothamBlack
-speedBox.Parent = panel
-styleCell(speedBox, 6, 0.85)
-table.insert(rainbowTexts, {
-	obj = speedBox,
-	offset = 0.85,
-	boosted = false
+-- الصف الثالث: خفض ارتفاع، تقليل سرعة، إدخال رقم السرعة مباشرة، وزر الطيران
+local downBtn = makeCellButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.68, Color3.fromRGB(36, 60, 110))
+local minusBtn = makeCellButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.78, Color3.fromRGB(40, 64, 114))
+
+local speedInput = Instance.new("TextBox")
+speedInput.Position = UDim2.new(0, 90, 0, ROW_H * 2)
+speedInput.Size = UDim2.new(0, 60, 0, ROW_H)
+speedInput.BackgroundColor3 = Color3.fromRGB(32, 56, 104)
+speedInput.BackgroundTransparency = 0
+speedInput.BorderSizePixel = 0
+speedInput.ClearTextOnFocus = true
+speedInput.Text = tostring(flySpeed)
+speedInput.PlaceholderText = "السرعة"
+speedInput.PlaceholderColor3 = Color3.fromRGB(205, 228, 255)
+speedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedInput.TextSize = 13
+speedInput.Font = Enum.Font.GothamBlack
+speedInput.Parent = panel
+addRainbowStroke(speedInput, 1.8, 6, 0.88)
+table.insert(rainbowTextObjs, {
+	obj = speedInput,
+	offset = 0.88,
+	active = false
 })
 
-local flyToggleBtn = makeCellButton(panel, "الطيران", 148, ROW_H * 2, 124, ROW_H, 12, Enum.Font.GothamBlack, 0.95)
+local flyToggleBtn = makeCellButton(panel, "الطيران", 150, ROW_H * 2, 126, ROW_H, 12, Enum.Font.GothamBlack, 0.96, Color3.fromRGB(34, 58, 106))
 
--- نافذة صغيرة تظهر فوق/أسفل اللوحة لإدخال رقم سرعة محدد مباشرة عند الحاجة
-local speedPickerBar = Instance.new("Frame")
-speedPickerBar.Name = "CustomSpeedBar"
-speedPickerBar.Size = UDim2.new(0, PANEL_W, 0, 32)
-speedPickerBar.Position = UDim2.new(0, 0, 1, 6)
-speedPickerBar.BackgroundColor3 = Color3.fromRGB(22, 42, 78)
-speedPickerBar.BorderSizePixel = 0
-speedPickerBar.Visible = false
-speedPickerBar.Parent = panel
-styleCell(speedPickerBar, 7, 0.4)
+-- شريط مباشر لكتابة وتثبيت رقم السرعة بوضوح
+local customSpeedBar = Instance.new("Frame")
+customSpeedBar.Name = "CustomSpeedBar"
+customSpeedBar.Size = UDim2.new(0, PANEL_W, 0, 34)
+customSpeedBar.Position = UDim2.new(0, 0, 1, 6)
+customSpeedBar.BackgroundColor3 = Color3.fromRGB(28, 48, 88)
+customSpeedBar.BackgroundTransparency = 0
+customSpeedBar.BorderSizePixel = 0
+customSpeedBar.Visible = false
+customSpeedBar.Parent = panel
+addRainbowStroke(customSpeedBar, 2, 7, 0.42)
 
-local customNumInput = Instance.new("TextBox")
-customNumInput.Size = UDim2.new(0.66, -6, 1, -6)
-customNumInput.Position = UDim2.new(0, 4, 0, 3)
-customNumInput.BackgroundColor3 = Color3.fromRGB(16, 30, 58)
-customNumInput.BorderSizePixel = 0
-customNumInput.ClearTextOnFocus = true
-customNumInput.Text = tostring(flySpeed)
-customNumInput.PlaceholderText = "اكتب رقم السرعة..."
-customNumInput.PlaceholderColor3 = Color3.fromRGB(175, 205, 245)
-customNumInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-customNumInput.TextSize = 11
-customNumInput.Font = Enum.Font.GothamBold
-customNumInput.Parent = speedPickerBar
-Instance.new("UICorner", customNumInput).CornerRadius = UDim.new(0, 5)
+local speedDirectBox = Instance.new("TextBox")
+speedDirectBox.Size = UDim2.new(0.68, -6, 1, -6)
+speedDirectBox.Position = UDim2.new(0, 4, 0, 3)
+speedDirectBox.BackgroundColor3 = Color3.fromRGB(20, 36, 68)
+speedDirectBox.BackgroundTransparency = 0
+speedDirectBox.BorderSizePixel = 0
+speedDirectBox.ClearTextOnFocus = true
+speedDirectBox.Text = tostring(flySpeed)
+speedDirectBox.PlaceholderText = "اكتب رقم السرعة..."
+speedDirectBox.PlaceholderColor3 = Color3.fromRGB(195, 220, 255)
+speedDirectBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedDirectBox.TextSize = 12
+speedDirectBox.Font = Enum.Font.GothamBold
+speedDirectBox.Parent = customSpeedBar
+Instance.new("UICorner", speedDirectBox).CornerRadius = UDim.new(0, 5)
 
-local applyNumBtn = Instance.new("TextButton")
-applyNumBtn.Size = UDim2.new(0.34, -4, 1, -6)
-applyNumBtn.Position = UDim2.new(0.66, 0, 0, 3)
-applyNumBtn.BackgroundColor3 = Color3.fromRGB(38, 86, 168)
-applyNumBtn.BorderSizePixel = 0
-applyNumBtn.Text = "تحديد"
-applyNumBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-applyNumBtn.TextSize = 11
-applyNumBtn.Font = Enum.Font.GothamBlack
-applyNumBtn.Parent = speedPickerBar
-Instance.new("UICorner", applyNumBtn).CornerRadius = UDim.new(0, 5)
+local confirmSpeedBtn = Instance.new("TextButton")
+confirmSpeedBtn.Size = UDim2.new(0.32, -4, 1, -6)
+confirmSpeedBtn.Position = UDim2.new(0.68, 0, 0, 3)
+confirmSpeedBtn.BackgroundColor3 = Color3.fromRGB(52, 112, 215)
+confirmSpeedBtn.BackgroundTransparency = 0
+confirmSpeedBtn.BorderSizePixel = 0
+confirmSpeedBtn.Text = "تأكيد"
+confirmSpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+confirmSpeedBtn.TextSize = 12
+confirmSpeedBtn.Font = Enum.Font.GothamBlack
+confirmSpeedBtn.Parent = customSpeedBar
+Instance.new("UICorner", confirmSpeedBtn).CornerRadius = UDim.new(0, 5)
 
-local function refreshSpeedText()
-	speedBox.Text = tostring(flySpeed)
-	customNumInput.Text = tostring(flySpeed)
+local function syncSpeedDisplay()
+	speedInput.Text = tostring(flySpeed)
+	speedDirectBox.Text = tostring(flySpeed)
 end
 
-local function setCustomSpeed(rawText)
-	local cleaned = tostring(rawText or ""):gsub("[^%d]", "")
-	local num = tonumber(cleaned)
-	if num then
-		flySpeed = math.clamp(math.floor(num), minSpeed, maxSpeed)
-		refreshSpeedText()
-		return true
+local function applySpeedValue(rawVal)
+	local digits = tostring(rawVal or ""):gsub("[^%d]", "")
+	local parsed = tonumber(digits)
+	if parsed then
+		flySpeed = math.clamp(math.floor(parsed), minSpeed, maxSpeed)
+		syncSpeedDisplay()
+	else
+		syncSpeedDisplay()
 	end
-	refreshSpeedText()
-	return false
 end
 
-local function setBoost(targetObj, state)
-	for _, entry in ipairs(rainbowTexts) do
+local function setObjActive(targetObj, state)
+	for _, entry in ipairs(rainbowTextObjs) do
 		if entry.obj == targetObj then
-			entry.boosted = state
+			entry.active = state
 			break
 		end
 	end
@@ -316,13 +298,15 @@ local function applyNoclip()
 	end
 end
 
-local function refreshNoclipUi()
+local function refreshNoclipState()
 	if noclipEnabled then
 		noclipBtn.Text = "اختراق الجدران: ON"
-		setBoost(noclipBtn, true)
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(48, 96, 182)
+		setObjActive(noclipBtn, true)
 	else
 		noclipBtn.Text = "اختراق الجدران"
-		setBoost(noclipBtn, false)
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(34, 58, 106)
+		setObjActive(noclipBtn, false)
 	end
 end
 
@@ -330,7 +314,8 @@ local function stopFlight()
 	flyEnabled = false
 	verticalAdjust = 0
 	flyToggleBtn.Text = "الطيران"
-	setBoost(flyToggleBtn, false)
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(34, 58, 106)
+	setObjActive(flyToggleBtn, false)
 
 	if bv then bv:Destroy() bv = nil end
 	if bg then bg:Destroy() bg = nil end
@@ -361,7 +346,8 @@ local function startFlight()
 	stopFlight()
 	flyEnabled = true
 	flyToggleBtn.Text = "طيران: ON"
-	setBoost(flyToggleBtn, true)
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(48, 96, 182)
+	setObjActive(flyToggleBtn, true)
 
 	hum.PlatformStand = false
 	hum.AutoRotate = false
@@ -390,17 +376,17 @@ end)
 
 minBtn.Activated:Connect(function()
 	minimized = not minimized
-	local showItems = not minimized
-	noclipBtn.Visible = showItems
-	upBtn.Visible = showItems
-	plusBtn.Visible = showItems
-	brandLbl.Visible = showItems
-	downBtn.Visible = showItems
-	minusBtn.Visible = showItems
-	speedBox.Visible = showItems
-	flyToggleBtn.Visible = showItems
+	local showAll = not minimized
+	noclipBtn.Visible = showAll
+	upBtn.Visible = showAll
+	plusBtn.Visible = showAll
+	brandLbl.Visible = showAll
+	downBtn.Visible = showAll
+	minusBtn.Visible = showAll
+	speedInput.Visible = showAll
+	flyToggleBtn.Visible = showAll
 	if minimized then
-		speedPickerBar.Visible = false
+		customSpeedBar.Visible = false
 		minBtn.Text = "+"
 		panel.Size = UDim2.new(0, 90, 0, ROW_H)
 	else
@@ -411,7 +397,7 @@ end)
 
 noclipBtn.Activated:Connect(function()
 	noclipEnabled = not noclipEnabled
-	refreshNoclipUi()
+	refreshNoclipState()
 	if noclipEnabled then
 		applyNoclip()
 	elseif not flyEnabled then
@@ -419,35 +405,34 @@ noclipBtn.Activated:Connect(function()
 	end
 end)
 
--- عند الضغط على + يفتح شريط تحديد رقم السرعة ويزيد خطوة واحدة، ويمكنك كتابة الرقم الذي تريده مباشرة
 plusBtn.Activated:Connect(function()
 	flySpeed = math.clamp(flySpeed + speedStep, minSpeed, maxSpeed)
-	refreshSpeedText()
-	speedPickerBar.Visible = not speedPickerBar.Visible
-	if speedPickerBar.Visible then
-		customNumInput:CaptureFocus()
+	syncSpeedDisplay()
+	customSpeedBar.Visible = not customSpeedBar.Visible
+	if customSpeedBar.Visible then
+		speedDirectBox:CaptureFocus()
 	end
 end)
 
-applyNumBtn.Activated:Connect(function()
-	setCustomSpeed(customNumInput.Text)
-	speedPickerBar.Visible = false
+confirmSpeedBtn.Activated:Connect(function()
+	applySpeedValue(speedDirectBox.Text)
+	customSpeedBar.Visible = false
 end)
 
-customNumInput.FocusLost:Connect(function(enterPressed)
-	setCustomSpeed(customNumInput.Text)
+speedDirectBox.FocusLost:Connect(function(enterPressed)
+	applySpeedValue(speedDirectBox.Text)
 	if enterPressed then
-		speedPickerBar.Visible = false
+		customSpeedBar.Visible = false
 	end
 end)
 
-speedBox.FocusLost:Connect(function()
-	setCustomSpeed(speedBox.Text)
+speedInput.FocusLost:Connect(function()
+	applySpeedValue(speedInput.Text)
 end)
 
 minusBtn.Activated:Connect(function()
 	flySpeed = math.clamp(flySpeed - speedStep, minSpeed, maxSpeed)
-	refreshSpeedText()
+	syncSpeedDisplay()
 end)
 
 upBtn.MouseButton1Down:Connect(function()
@@ -487,13 +472,13 @@ end)
 RunService.RenderStepped:Connect(function(dt)
 	local phase = (os.clock() * 0.25) % 1
 
-	for _, entry in ipairs(rainbowGradients) do
+	for _, entry in ipairs(rainbowStrokes) do
 		entry.grad.Color = makeRainbowSequence((phase + entry.offset) % 1)
 	end
 
-	for _, entry in ipairs(rainbowTexts) do
+	for _, entry in ipairs(rainbowTextObjs) do
 		local hue = (phase + entry.offset) % 1
-		local sat = entry.boosted and 0.18 or 0.45
+		local sat = entry.active and 0.15 or 0.40
 		entry.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
 	end
 
@@ -510,7 +495,6 @@ RunService.RenderStepped:Connect(function(dt)
 		hum.PlatformStand = false
 		hum.AutoRotate = false
 
-		-- حركة أفقية مستقلة عن ميل الكاميرا للأسفل أو الزووم/التحديد
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
 		local right = Camera.CFrame.RightVector
@@ -544,6 +528,6 @@ end)
 player.CharacterAdded:Connect(function()
 	stopFlight()
 	noclipEnabled = false
-	refreshNoclipUi()
+	refreshNoclipState()
 	restoreCollisions()
 end)
