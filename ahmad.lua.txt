@@ -16,9 +16,9 @@ local slideHiddenLeft = false
 local moveModeEnabled = true
 
 -- حالات التثبيت الثلاث:
--- 0 = غير مثبت (ما فيه نقطة محفوظة)
--- 1 = نقطة محفوظة فقط (تقدر تتحرك لأي مكان بعيد بدون إرجاع تلقائي)
--- 2 = تثبيت صامل على النقطة المحفوظة (يرجعك للمكان ويثبتك لو بعدت أو متّ)
+-- 0 = غير مثبت
+-- 1 = مكان محفوظ (تقدر تروح بعيد بحرية)
+-- 2 = تثبيت صامل (يرجعك للمكان ويثبتك لو بعدت أو متّ)
 local pinState = 0
 local pinnedCFrame = nil
 local maxPinDistance = 15
@@ -393,19 +393,16 @@ local function togglePinLocation()
 	if not root then return end
 
 	if pinState == 0 then
-		-- 1) حفظ المكان الحالي والسماح بالذهاب لأي مكان بعيد
 		pinnedCFrame = root.CFrame
 		pinState = 1
 		refreshPinVisual()
 	elseif pinState == 1 then
-		-- 2) إرجاعك للمكان المثبت وتفعيل التثبيت الصامل عليه
 		pinState = 2
 		refreshPinVisual()
 		if pinnedCFrame then
 			teleportToCFrame(root, pinnedCFrame)
 		end
 	else
-		-- 3) إلغاء التثبيت بالكامل
 		pinState = 0
 		pinnedCFrame = nil
 		refreshPinVisual()
@@ -510,7 +507,8 @@ local function ensureFlightMovers(root)
 		if bv then pcall(function() bv:Destroy() end) end
 		local ok, created = pcall(function()
 			local obj = Instance.new("BodyVelocity")
-			obj.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			obj.MaxForce = Vector3.new(1e7, 1e7, 1e7)
+			obj.P = 5000
 			obj.Velocity = Vector3.zero
 			obj.Parent = root
 			return obj
@@ -521,9 +519,9 @@ local function ensureFlightMovers(root)
 		if bg then pcall(function() bg:Destroy() end) end
 		local ok, created = pcall(function()
 			local obj = Instance.new("BodyGyro")
-			obj.MaxTorque = Vector3.new(4000, 99999, 4000)
-			obj.P = 2000
-			obj.D = 220
+			obj.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+			obj.P = 3000
+			obj.D = 250
 			local cam = workspace.CurrentCamera
 			local lookDir = cam and (cam.CFrame.LookVector * Vector3.new(1, 0, 1)) or Vector3.new(0, 0, -1)
 			if lookDir.Magnitude < 0.01 then lookDir = Vector3.new(0, 0, -1) end
@@ -551,9 +549,9 @@ local function stopFlight()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if hum then
-		hum.PlatformStand = false
-		hum.AutoRotate = true
 		pcall(function()
+			hum.PlatformStand = false
+			hum.AutoRotate = true
 			hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
 			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 		end)
@@ -571,18 +569,12 @@ local function stopFlight()
 end
 
 local function startFlight()
-	local char = player.Character or player.CharacterAdded:Wait()
+	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 5))
+	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root then return end
 
-	clearFlightMovers()
-
 	flyEnabled = true
-	verticalDir = 0
-	autoForwardDir = 0
-	refreshVerticalVisual()
-	refreshForwardBackwardVisual()
 	flyToggleBtn.Text = "طيران: ON"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 	setObjActive(flyToggleBtn, true)
@@ -686,41 +678,45 @@ speedNumBox.FocusLost:Connect(function()
 end)
 
 upBtn.Activated:Connect(function()
+	verticalDir = (verticalDir == 1) and 0 or 1
+	refreshVerticalVisual()
 	if not flyEnabled then
 		startFlight()
 	end
-	verticalDir = (verticalDir == 1) and 0 or 1
-	refreshVerticalVisual()
 end)
 
 downBtn.Activated:Connect(function()
+	verticalDir = (verticalDir == -1) and 0 or -1
+	refreshVerticalVisual()
 	if not flyEnabled then
 		startFlight()
 	end
-	verticalDir = (verticalDir == -1) and 0 or -1
-	refreshVerticalVisual()
 end)
 
 forwardBtn.Activated:Connect(function()
+	autoForwardDir = (autoForwardDir == 1) and 0 or 1
+	refreshForwardBackwardVisual()
 	if not flyEnabled then
 		startFlight()
 	end
-	autoForwardDir = (autoForwardDir == 1) and 0 or 1
-	refreshForwardBackwardVisual()
 end)
 
 backwardBtn.Activated:Connect(function()
+	autoForwardDir = (autoForwardDir == -1) and 0 or -1
+	refreshForwardBackwardVisual()
 	if not flyEnabled then
 		startFlight()
 	end
-	autoForwardDir = (autoForwardDir == -1) and 0 or -1
-	refreshForwardBackwardVisual()
 end)
 
 flyToggleBtn.Activated:Connect(function()
 	if flyEnabled then
 		stopFlight()
 	else
+		verticalDir = 0
+		autoForwardDir = 0
+		refreshVerticalVisual()
+		refreshForwardBackwardVisual()
 		startFlight()
 	end
 end)
@@ -760,7 +756,6 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
 
-	-- التثبيت الصامل: يرجعك للمكان المثبت إذا بعدت أكثر من maxPinDistance
 	if pinState == 2 and pinnedCFrame then
 		local dist = (root.Position - pinnedCFrame.Position).Magnitude
 		if dist > maxPinDistance then
@@ -809,9 +804,12 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
+		local blendedVel = bv and bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 22, 0.25, 0.95)) or targetVel
+
 		if bv then
-			bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
-		else
+			bv.Velocity = blendedVel
+		end
+		if dir.Magnitude > 0.05 then
 			pcall(function()
 				root.AssemblyLinearVelocity = targetVel
 			end)
@@ -821,7 +819,7 @@ RunService.RenderStepped:Connect(function(dt)
 		local faceVec = flatDir.Magnitude > 0.05 and flatDir.Unit or flatLook
 		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceVec)
 		if bg then
-			bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
+			bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.15, 0.85))
 		end
 	end
 end)
@@ -856,3 +854,4 @@ task.spawn(function()
 	loadingFrame:Destroy()
 	panel.Visible = true
 end)
+ 
