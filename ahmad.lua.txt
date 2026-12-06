@@ -12,12 +12,16 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local godModeEnabled = false
+local pinLockEnabled = false
 local slideHiddenLeft = false
 local moveModeEnabled = true
+
 local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
+local maxPinDistance = 35 -- أقصى مسافة مسموحة قبل الإرجاع للمكان المثبت
+
 local verticalDir = 0
 local autoForwardDir = 0
 
@@ -202,7 +206,7 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	return lbl
 end
 
--- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، اختراق الجدران، عدم الموت، وتثبيت مكان
+-- الصف الأول
 local closeBtn = makeGridButton(panel, "×", 0, 0, 24, ROW_H, 13, Enum.Font.GothamBlack, 0.04)
 local hideLeftBtn = makeGridButton(panel, "‹", 24, 0, 24, ROW_H, 14, Enum.Font.GothamBlack, 0.10)
 local moveBtn = makeGridButton(panel, "تحريك قائمة", 48, 0, 72, ROW_H, 8, Enum.Font.GothamBlack, 0.18)
@@ -210,13 +214,13 @@ local noclipBtn = makeGridButton(panel, "اختراق الجدران", 120, 0, 7
 local godBtn = makeGridButton(panel, "عدم الموت", 196, 0, 52, ROW_H, 8, Enum.Font.GothamBlack, 0.34)
 local pinBtn = makeGridButton(panel, "تثبيت مكان", 248, 0, 52, ROW_H, 8, Enum.Font.GothamBlack, 0.40)
 
--- الصف الثاني: رفع، قدام، زيادة سرعة (+)، وحقوق أحمد مطور
+-- الصف الثاني
 local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
 local forwardBtn = makeGridButton(panel, "قدام", 40, ROW_H, 42, ROW_H, 10, Enum.Font.GothamBlack, 0.52)
 local plusBtn = makeGridButton(panel, "+", 82, ROW_H, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.60)
 local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 116, ROW_H, 184, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
 
--- الصف الثالث: نزول، وراء، تقليل سرعة (-)، خانة الرقم المباشرة، وزر الطيران
+-- الصف الثالث
 local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.75)
 local backwardBtn = makeGridButton(panel, "وراء", 40, ROW_H * 2, 42, ROW_H, 10, Enum.Font.GothamBlack, 0.82)
 local minusBtn = makeGridButton(panel, "-", 82, ROW_H * 2, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.88)
@@ -244,8 +248,8 @@ table.insert(rainbowTexts, {
 
 local flyToggleBtn = makeGridButton(panel, "الطيران", 170, ROW_H * 2, 130, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
 
--- زر صغير طافٍ لليسار لإرجاع السكربت بعد الانزلاق
-local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * Camera.ViewportSize.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
+local currentVp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
+local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * currentVp.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
 restoreTabBtn.Visible = false
 
 local function setObjActive(targetObj, state)
@@ -298,7 +302,7 @@ UserInputService.InputChanged:Connect(function(input)
 	if dragging and input == activeDragInput then
 		local now = Vector2.new(input.Position.X, input.Position.Y)
 		local delta = now - dragStart
-		local vp = Camera.ViewportSize
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 		local maxX = math.max(0, vp.X - panel.AbsoluteSize.X)
 		local maxY = math.max(0, vp.Y - panel.AbsoluteSize.Y)
 
@@ -344,32 +348,44 @@ local function refreshForwardBackwardVisual()
 end
 
 local function refreshPinVisual()
-	local isPinned = pinnedCFrame ~= nil
-	setObjActive(pinBtn, isPinned)
-	pinBtn.Text = isPinned and "مكان مثبت" or "تثبيت مكان"
-	pinBtn.BackgroundColor3 = isPinned and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
+	setObjActive(pinBtn, pinLockEnabled)
+	pinBtn.Text = pinLockEnabled and "مثبت: ON" or "تثبيت مكان"
+	pinBtn.BackgroundColor3 = pinLockEnabled and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
 end
 
+local function teleportToCFrame(root, targetCF)
+	if not root or not root.Parent or not targetCF then return end
+	pcall(function()
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = targetCF
+		if bv then
+			bv.Velocity = Vector3.zero
+		end
+		if bg then
+			local cam = workspace.CurrentCamera
+			local lookDir = cam and (cam.CFrame.LookVector * Vector3.new(1, 0, 1)) or Vector3.new(0, 0, -1)
+			if lookDir.Magnitude < 0.01 then lookDir = Vector3.new(0, 0, -1) end
+			bg.CFrame = CFrame.lookAt(root.Position, root.Position + lookDir.Unit)
+		end
+	end)
+end
+
+-- ضغطة واحدة: يثبّت مكانك الحالي ولا يرميك لمكان قديم عند إلغاء التثبيت
 local function togglePinLocation()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
-	if pinnedCFrame == nil then
+	if not pinLockEnabled then
 		pinnedCFrame = root.CFrame
+		pinLockEnabled = true
 		refreshPinVisual()
 	else
-		local targetCF = pinnedCFrame
+		-- إلغاء التثبيت والبقاء في موقعك الحالي بدون الرجوع لمكان قديم
+		pinLockEnabled = false
 		pinnedCFrame = nil
 		refreshPinVisual()
-		pcall(function()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-			root.CFrame = targetCF
-			if bg then
-				bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
-			end
-		end)
 	end
 end
 
@@ -454,23 +470,45 @@ local function refreshNoclipState()
 	end
 end
 
+local function clearFlightMovers()
+	if bv then
+		pcall(function() bv:Destroy() end)
+		bv = nil
+	end
+	if bg then
+		pcall(function() bg:Destroy() end)
+		bg = nil
+	end
+end
+
 local function ensureFlightMovers(root)
 	if not root or not root.Parent then return end
 	if not bv or not bv.Parent or bv.Parent ~= root then
 		if bv then pcall(function() bv:Destroy() end) end
-		bv = Instance.new("BodyVelocity")
-		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-		bv.Velocity = Vector3.zero
-		bv.Parent = root
+		local ok, created = pcall(function()
+			local obj = Instance.new("BodyVelocity")
+			obj.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			obj.Velocity = Vector3.zero
+			obj.Parent = root
+			return obj
+		end)
+		bv = ok and created or nil
 	end
 	if not bg or not bg.Parent or bg.Parent ~= root then
 		if bg then pcall(function() bg:Destroy() end) end
-		bg = Instance.new("BodyGyro")
-		bg.MaxTorque = Vector3.new(4000, 99999, 4000)
-		bg.P = 2000
-		bg.D = 220
-		bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
-		bg.Parent = root
+		local ok, created = pcall(function()
+			local obj = Instance.new("BodyGyro")
+			obj.MaxTorque = Vector3.new(4000, 99999, 4000)
+			obj.P = 2000
+			obj.D = 220
+			local cam = workspace.CurrentCamera
+			local lookDir = cam and (cam.CFrame.LookVector * Vector3.new(1, 0, 1)) or Vector3.new(0, 0, -1)
+			if lookDir.Magnitude < 0.01 then lookDir = Vector3.new(0, 0, -1) end
+			obj.CFrame = CFrame.lookAt(root.Position, root.Position + lookDir.Unit)
+			obj.Parent = root
+			return obj
+		end)
+		bg = ok and created or nil
 	end
 end
 
@@ -484,8 +522,7 @@ local function stopFlight()
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 	setObjActive(flyToggleBtn, false)
 
-	if bv then pcall(function() bv:Destroy() end) bv = nil end
-	if bg then pcall(function() bg:Destroy() end) bg = nil end
+	clearFlightMovers()
 
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -499,8 +536,10 @@ local function stopFlight()
 		end)
 	end
 	if root then
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
 	end
 
 	if not noclipEnabled then
@@ -509,13 +548,12 @@ local function stopFlight()
 end
 
 local function startFlight()
-	local char = player.Character
+	local char = player.Character or player.CharacterAdded:Wait()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 5))
 	if not hum or not root then return end
 
-	if bv then pcall(function() bv:Destroy() end) bv = nil end
-	if bg then pcall(function() bg:Destroy() end) bg = nil end
+	clearFlightMovers()
 
 	flyEnabled = true
 	verticalDir = 0
@@ -526,17 +564,21 @@ local function startFlight()
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 	setObjActive(flyToggleBtn, true)
 
-	hum.PlatformStand = false
-	hum.AutoRotate = true
 	pcall(function()
+		if hum.Sit then
+			hum.Sit = false
+		end
+		hum.PlatformStand = false
+		hum.AutoRotate = true
 		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+		if hum:GetState() == Enum.HumanoidStateType.Swimming or hum:GetState() == Enum.HumanoidStateType.Seated then
 			hum:ChangeState(Enum.HumanoidStateType.Freefall)
 		end
+		root.Anchored = false
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
 	ensureFlightMovers(root)
 end
 
@@ -568,6 +610,8 @@ local function setSlideLeftState(hidden)
 end
 
 closeBtn.Activated:Connect(function()
+	pinLockEnabled = false
+	pinnedCFrame = nil
 	stopFlight()
 	godModeEnabled = false
 	if healthConn then healthConn:Disconnect() healthConn = nil end
@@ -693,19 +737,31 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
 
+	-- الحفاظ على المكان المثبت إذا ابتعد اللاعب أكثر من الحد المسموح
+	if pinLockEnabled and pinnedCFrame then
+		local dist = (root.Position - pinnedCFrame.Position).Magnitude
+		if dist > maxPinDistance then
+			teleportToCFrame(root, pinnedCFrame)
+		end
+	end
+
 	if flyEnabled then
 		ensureFlightMovers(root)
-		hum.PlatformStand = false
-		hum.AutoRotate = true
-		if hum:GetState() == Enum.HumanoidStateType.Swimming then
-			pcall(function()
+		pcall(function()
+			if hum.Sit then
+				hum.Sit = false
+			end
+			hum.PlatformStand = false
+			hum.AutoRotate = true
+			if hum:GetState() == Enum.HumanoidStateType.Swimming or hum:GetState() == Enum.HumanoidStateType.Seated then
 				hum:ChangeState(Enum.HumanoidStateType.Freefall)
-			end)
-		end
+			end
+		end)
 
+		local cam = workspace.CurrentCamera
 		local move = hum.MoveDirection
-		local look = Camera.CFrame.LookVector
-		local right = Camera.CFrame.RightVector
+		local look = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+		local right = cam and cam.CFrame.RightVector or Vector3.new(1, 0, 0)
 
 		local flatLook = Vector3.new(look.X, 0, look.Z)
 		local flatRight = Vector3.new(right.X, 0, right.Z)
@@ -732,6 +788,10 @@ RunService.RenderStepped:Connect(function(dt)
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
 		if bv then
 			bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
+		else
+			pcall(function()
+				root.AssemblyLinearVelocity = targetVel
+			end)
 		end
 
 		local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -749,9 +809,14 @@ player.CharacterAdded:Connect(function(newChar)
 	refreshNoclipState()
 	restoreCollisions()
 	task.spawn(function()
-		newChar:WaitForChild("Humanoid", 5)
-		if godModeEnabled then
+		local hum = newChar:WaitForChild("Humanoid", 5)
+		local root = newChar:WaitForChild("HumanoidRootPart", 5)
+		if godModeEnabled and hum then
 			bindGodModeWatcher()
+		end
+		if pinLockEnabled and pinnedCFrame and root then
+			task.wait(0.15)
+			teleportToCFrame(root, pinnedCFrame)
 		end
 	end)
 end)
