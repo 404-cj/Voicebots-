@@ -17,7 +17,7 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalDir = 0
+local verticalDir = 0 -- 1 صعود مستمر، -1 هبوط مستمر، 0 متوقف
 
 local savedCanCollide = {}
 local rainbowGradients = {}
@@ -86,7 +86,7 @@ local function styleRainbowCell(obj, thickness, radius, offset)
 	return s
 end
 
--- لوحة التحميل عند بدء تشغيل السكربت
+-- لوحة التحميل
 local loadingFrame = Instance.new("Frame")
 loadingFrame.Name = "LoadingCard"
 loadingFrame.Size = UDim2.new(0, 232, 0, 84)
@@ -138,7 +138,7 @@ barFill.Parent = barBg
 Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 attachRainbowGradient(barFill, 0.75)
 
--- القائمة الرئيسية السوداء بالكامل بنظام شبكة متلاصقة
+-- القائمة الرئيسية السوداء بالكامل
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -195,18 +195,18 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	return lbl
 end
 
--- الصف الأول: إغلاق، تصغير، تحريك قائمة، واختراق الجدران
+-- الصف الأول
 local closeBtn = makeGridButton(panel, "×", 0, 0, 38, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
 local minBtn = makeGridButton(panel, "—", 38, 0, 38, ROW_H, 14, Enum.Font.GothamBold, 0.16)
 local moveBtn = makeGridButton(panel, "تحريك قائمة", 76, 0, 94, ROW_H, 10, Enum.Font.GothamBlack, 0.25)
 local noclipBtn = makeGridButton(panel, "اختراق الجدران", 170, 0, 122, ROW_H, 10, Enum.Font.GothamBlack, 0.35)
 
--- الصف الثاني: رفع، زيادة سرعة (+)، وحقوق أحمد مطور
+-- الصف الثاني
 local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.45)
 local plusBtn = makeGridButton(panel, "+", 42, ROW_H, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.55)
 local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 86, ROW_H, 206, ROW_H, 12, Enum.Font.GothamBlack, 0.65)
 
--- الصف الثالث: نزول، تقليل سرعة (-)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
+-- الصف الثالث
 local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.73)
 local minusBtn = makeGridButton(panel, "-", 42, ROW_H * 2, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.81)
 
@@ -233,7 +233,7 @@ table.insert(rainbowTexts, {
 
 local flyToggleBtn = makeGridButton(panel, "الطيران", 148, ROW_H * 2, 144, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
 
--- سحب مباشر للقائمة لأي مكان (لمس + ماوس)
+-- تحريك القائمة باللمس أو الماوس
 local dragging = false
 local activeDragInput = nil
 local dragStart = Vector2.zero
@@ -316,8 +316,8 @@ end
 local function refreshVerticalVisual()
 	setObjActive(upBtn, verticalDir == 1)
 	setObjActive(downBtn, verticalDir == -1)
-	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
-	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
+	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(22, 22, 32) or Color3.fromRGB(8, 8, 10)
+	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(22, 22, 32) or Color3.fromRGB(8, 8, 10)
 end
 
 local function restoreCollisions()
@@ -406,6 +406,9 @@ local function startFlight()
 	hum.AutoRotate = true
 	pcall(function()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+			hum:ChangeState(Enum.HumanoidStateType.Freefall)
+		end
 	end)
 
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -417,9 +420,9 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(3500, 0, 3500)
-	bg.P = 1800
-	bg.D = 200
+	bg.MaxTorque = Vector3.new(4000, 99999, 4000)
+	bg.P = 2000
+	bg.D = 220
 	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
@@ -477,57 +480,30 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
-upBtn.MouseButton1Down:Connect(function()
+-- زر رفع: ضغطة واحدة تفعّل الصعود المستمر، وضغطة ثانية توقفه
+upBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
 	end
-	verticalDir = 1
-	refreshVerticalVisual()
-end)
-upBtn.MouseButton1Up:Connect(function()
-	verticalDir = 0
-	refreshVerticalVisual()
-end)
-upBtn.MouseLeave:Connect(function()
-	verticalDir = 0
-	refreshVerticalVisual()
-end)
-
-downBtn.MouseButton1Down:Connect(function()
-	if not flyEnabled then
-		startFlight()
-	end
-	verticalDir = -1
-	refreshVerticalVisual()
-end)
-downBtn.MouseButton1Up:Connect(function()
-	verticalDir = 0
-	refreshVerticalVisual()
-end)
-downBtn.MouseLeave:Connect(function()
-	verticalDir = 0
-	refreshVerticalVisual()
-end)
-
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or not flyEnabled then return end
-	if input.KeyCode == Enum.KeyCode.E then
+	if verticalDir == 1 then
+		verticalDir = 0
+	else
 		verticalDir = 1
-		refreshVerticalVisual()
-	elseif input.KeyCode == Enum.KeyCode.Q then
-		verticalDir = -1
-		refreshVerticalVisual()
 	end
+	refreshVerticalVisual()
 end)
 
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.E and verticalDir == 1 then
-		verticalDir = 0
-		refreshVerticalVisual()
-	elseif input.KeyCode == Enum.KeyCode.Q and verticalDir == -1 then
-		verticalDir = 0
-		refreshVerticalVisual()
+-- زر نزول: ضغطة واحدة تفعّل الهبوط المستمر، وضغطة ثانية توقفه
+downBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
 	end
+	if verticalDir == -1 then
+		verticalDir = 0
+	else
+		verticalDir = -1
+	end
+	refreshVerticalVisual()
 end)
 
 flyToggleBtn.Activated:Connect(function()
@@ -569,6 +545,11 @@ RunService.RenderStepped:Connect(function(dt)
 	if flyEnabled and bv and bg then
 		hum.PlatformStand = false
 		hum.AutoRotate = true
+		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.Freefall)
+			end)
+		end
 
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
@@ -595,7 +576,9 @@ RunService.RenderStepped:Connect(function(dt)
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
-		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
+		local flatDir = Vector3.new(dir.X, 0, dir.Z)
+		local faceVec = flatDir.Magnitude > 0.05 and flatDir.Unit or flatLook
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceVec)
 		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
 	end
 end)
