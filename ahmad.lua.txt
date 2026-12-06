@@ -17,7 +17,7 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalHold = 0 -- 1 أثناء الضغط على رفع، -1 أثناء الضغط على نزول، 0 عند الترك
+local verticalHold = 0
 
 local savedCanCollide = {}
 local rainbowGradients = {}
@@ -195,7 +195,7 @@ local function makeBlackRainbowLabel(parent, text, x, y, w, h, fontSize, fontEnu
 	return lbl
 end
 
--- الصف الأول: إغلاق، تصغير، زر تحريك قائمة، واختراق الجدران
+-- الصف الأول: إغلاق، تصغير، تحريك قائمة، واختراق الجدران
 local closeBtn = makeBlackRainbowButton(panel, "×", 0, 0, 38, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
 local minBtn = makeBlackRainbowButton(panel, "—", 38, 0, 38, ROW_H, 14, Enum.Font.GothamBold, 0.16)
 local moveBtn = makeBlackRainbowButton(panel, "تحريك قائمة", 76, 0, 92, ROW_H, 10, Enum.Font.GothamBlack, 0.24)
@@ -373,11 +373,10 @@ local function stopFlight()
 	if hum then
 		hum.PlatformStand = false
 		hum.AutoRotate = true
-		if hum:GetState() == Enum.HumanoidStateType.Swimming then
-			pcall(function()
-				hum:ChangeState(Enum.HumanoidStateType.Freefall)
-			end)
-		end
+		pcall(function()
+			hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
 	end
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -389,6 +388,7 @@ local function stopFlight()
 	end
 end
 
+-- تشغيل الطيران بشكل أفقي مستقيم ومرتب بدون تعليق أو رفع يد
 local function startFlight()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -403,11 +403,12 @@ local function startFlight()
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 	setObjActive(flyToggleBtn, true)
 
-	hum.PlatformStand = false
-	hum.AutoRotate = true
 	pcall(function()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+		hum:ChangeState(Enum.HumanoidStateType.Physics)
 	end)
+	hum.PlatformStand = true
+	hum.AutoRotate = false
 
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
@@ -418,10 +419,10 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(1500, 0, 1500)
-	bg.P = 1200
-	bg.D = 160
-	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
+	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+	bg.P = 3000
+	bg.D = 250
+	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1)) * CFrame.Angles(math.rad(-8), 0, 0)
 	bg.Parent = root
 end
 
@@ -478,7 +479,6 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
--- رفع اختياري أثناء الضغط فقط (لا يؤثر على الطيران عند عدم الضغط)
 upBtn.MouseButton1Down:Connect(function()
 	if flyEnabled then
 		verticalHold = 1
@@ -494,7 +494,6 @@ upBtn.MouseLeave:Connect(function()
 	refreshVerticalVisual()
 end)
 
--- نزول اختياري أثناء الضغط فقط (لا يؤثر على الطيران عند عدم الضغط)
 downBtn.MouseButton1Down:Connect(function()
 	if flyEnabled then
 		verticalHold = -1
@@ -547,8 +546,8 @@ RunService.RenderStepped:Connect(function(dt)
 	if not char or not hum or not root then return end
 
 	if flyEnabled and bv and bg then
-		hum.PlatformStand = false
-		hum.AutoRotate = true
+		hum.PlatformStand = true
+		hum.AutoRotate = false
 
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
@@ -575,8 +574,9 @@ RunService.RenderStepped:Connect(function(dt)
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
-		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 10, 0.1, 0.75))
+		local tiltAngle = (dir.Magnitude > 0.05) and math.rad(-14) or math.rad(-4)
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook) * CFrame.Angles(tiltAngle, 0, 0)
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.12, 0.85))
 	end
 end)
 
