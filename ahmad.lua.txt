@@ -16,15 +16,15 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalAdjust = 0
+local verticalMode = 0 -- 1 للرفع، -1 للنزول، 0 متوقف
 
 local savedCanCollide = {}
 local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 272
-local PANEL_H = 104
+local PANEL_W = 278
+local PANEL_H = 114
 local ROW_H = PANEL_H / 3
 
 pcall(function()
@@ -85,7 +85,7 @@ local function styleRainbowBorder(obj, thickness, radius, offset)
 	return s
 end
 
--- لوحة التحميل عند بدء تشغيل السكربت (خلفية سوداء وملحقات رينبو)
+-- لوحة التحميل عند بدء تشغيل السكربت
 local loadingFrame = Instance.new("Frame")
 loadingFrame.Name = "LoadingCard"
 loadingFrame.Size = UDim2.new(0, 232, 0, 84)
@@ -150,7 +150,7 @@ panel.Visible = false
 panel.Parent = gui
 styleRainbowBorder(panel, 2.3, 8, 0)
 
--- تحريك مباشر وسلس للقائمة من اللوحة نفسها (لمس + ماوس)
+-- تحريك مباشر وسلس للقائمة لأي مكان (لمس + ماوس)
 local dragging = false
 local activeDragInput = nil
 local dragStart = Vector2.zero
@@ -236,21 +236,21 @@ end
 -- الصف الأول: إغلاق، تصغير، واختراق الجدران
 local closeBtn = makeBlackRainbowButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.08)
 local minBtn = makeBlackRainbowButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.18)
-local noclipBtn = makeBlackRainbowButton(panel, "اختراق الجدران", 90, 0, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.28)
+local noclipBtn = makeBlackRainbowButton(panel, "اختراق الجدران", 90, 0, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.28)
 
--- الصف الثاني: رفع ارتفاع، زيادة سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeBlackRainbowButton(panel, "↑", 0, ROW_H, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.38)
+-- الصف الثاني: رفع، زيادة سرعة (+)، وحقوق أحمد مطور
+local upBtn = makeBlackRainbowButton(panel, "رفع", 0, ROW_H, 44, ROW_H, 11, Enum.Font.GothamBlack, 0.38)
 local plusBtn = makeBlackRainbowButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.48)
-local brandLbl = makeBlackRainbowLabel(panel, SCRIPT_BRAND, 90, ROW_H, 182, ROW_H, 12, Enum.Font.GothamBlack, 0.58)
+local brandLbl = makeBlackRainbowLabel(panel, SCRIPT_BRAND, 90, ROW_H, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.58)
 hookDrag(brandLbl)
 
--- الصف الثالث: خفض ارتفاع، تقليل سرعة (—)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
-local downBtn = makeBlackRainbowButton(panel, "↓", 0, ROW_H * 2, 44, ROW_H, 15, Enum.Font.GothamBlack, 0.68)
+-- الصف الثالث: نزول، تقليل سرعة (—)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
+local downBtn = makeBlackRainbowButton(panel, "نزول", 0, ROW_H * 2, 44, ROW_H, 11, Enum.Font.GothamBlack, 0.68)
 local minusBtn = makeBlackRainbowButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.78)
 
 local speedNumBox = Instance.new("TextBox")
 speedNumBox.Position = UDim2.new(0, 90, 0, ROW_H * 2)
-speedNumBox.Size = UDim2.new(0, 60, 0, ROW_H)
+speedNumBox.Size = UDim2.new(0, 62, 0, ROW_H)
 speedNumBox.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 speedNumBox.BackgroundTransparency = 0
 speedNumBox.BorderSizePixel = 0
@@ -269,7 +269,7 @@ table.insert(rainbowTexts, {
 	active = false
 })
 
-local flyToggleBtn = makeBlackRainbowButton(panel, "الطيران", 150, ROW_H * 2, 122, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
+local flyToggleBtn = makeBlackRainbowButton(panel, "الطيران", 152, ROW_H * 2, 126, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
 
 local function syncSpeedText()
 	speedNumBox.Text = tostring(flySpeed)
@@ -291,6 +291,13 @@ local function setObjActive(targetObj, state)
 			break
 		end
 	end
+end
+
+local function refreshVerticalButtons()
+	setObjActive(upBtn, verticalMode == 1)
+	setObjActive(downBtn, verticalMode == -1)
+	upBtn.BackgroundColor3 = verticalMode == 1 and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(10, 10, 12)
+	downBtn.BackgroundColor3 = verticalMode == -1 and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(10, 10, 12)
 end
 
 local function restoreCollisions()
@@ -331,7 +338,8 @@ end
 
 local function stopFlight()
 	flyEnabled = false
-	verticalAdjust = 0
+	verticalMode = 0
+	refreshVerticalButtons()
 	flyToggleBtn.Text = "الطيران"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 	setObjActive(flyToggleBtn, false)
@@ -379,9 +387,9 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(6000, 0, 6000)
-	bg.P = 2000
-	bg.D = 220
+	bg.MaxTorque = Vector3.new(4000, 0, 4000)
+	bg.P = 1800
+	bg.D = 200
 	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
@@ -424,41 +432,57 @@ noclipBtn.Activated:Connect(function()
 	end
 end)
 
--- زر + يزيد السرعة فقط بدون إظهار نافذة إضافية
 plusBtn.Activated:Connect(function()
 	flySpeed = math.clamp(flySpeed + speedStep, minSpeed, maxSpeed)
 	syncSpeedText()
 end)
 
--- زر — ينقص السرعة فقط
 minusBtn.Activated:Connect(function()
 	flySpeed = math.clamp(flySpeed - speedStep, minSpeed, maxSpeed)
 	syncSpeedText()
 end)
 
--- تحديد رقم السرعة مباشرة عند الضغط على الرقم نفسه وكتابة الرقم
 speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
-upBtn.MouseButton1Down:Connect(function()
-	verticalAdjust = 1
-end)
-upBtn.MouseButton1Up:Connect(function()
-	verticalAdjust = 0
-end)
-upBtn.MouseLeave:Connect(function()
-	verticalAdjust = 0
+-- زر رفع: يفعّل أو يوقف الصعود للأعلى بوضوح بدون تعليق
+upBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	verticalMode = (verticalMode == 1) and 0 or 1
+	refreshVerticalButtons()
 end)
 
-downBtn.MouseButton1Down:Connect(function()
-	verticalAdjust = -1
+-- زر نزول: يفعّل أو يوقف الهبوط للأسفل بوضوح بدون تعليق
+downBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	verticalMode = (verticalMode == -1) and 0 or -1
+	refreshVerticalButtons()
 end)
-downBtn.MouseButton1Up:Connect(function()
-	verticalAdjust = 0
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or not flyEnabled then return end
+	if input.KeyCode == Enum.KeyCode.E then
+		verticalMode = 1
+		refreshVerticalButtons()
+	elseif input.KeyCode == Enum.KeyCode.Q then
+		verticalMode = -1
+		refreshVerticalButtons()
+	end
 end)
-downBtn.MouseLeave:Connect(function()
-	verticalAdjust = 0
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E and verticalMode == 1 then
+		verticalMode = 0
+		refreshVerticalButtons()
+	elseif input.KeyCode == Enum.KeyCode.Q and verticalMode == -1 then
+		verticalMode = 0
+		refreshVerticalButtons()
+	end
 end)
 
 flyToggleBtn.Activated:Connect(function()
@@ -513,8 +537,8 @@ RunService.RenderStepped:Connect(function(dt)
 		local rightAmt = move:Dot(flatRight)
 
 		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
-		if verticalAdjust ~= 0 then
-			dir = dir + Vector3.new(0, verticalAdjust * 0.95, 0)
+		if verticalMode ~= 0 then
+			dir = dir + Vector3.new(0, verticalMode * 0.95, 0)
 		end
 
 		local targetVel = Vector3.zero
@@ -526,7 +550,7 @@ RunService.RenderStepped:Connect(function(dt)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
 		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.15, 0.85))
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
 	end
 end)
 
