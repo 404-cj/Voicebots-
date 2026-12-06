@@ -5,649 +5,766 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local Camera = workspace.CurrentCamera
 
-local _K = {74, 159, 35, 113, 197, 24}
+local SCRIPT_BRAND = "حقوق احمد مطور"
+local SCRIPT_CREDIT = "حقوق احمد مطور • ديسكورد: 8ypv"
 
-local function _enc(str)
-	local out = table.create(#str)
-	for i = 1, #str do
-		local k = _K[((i - 1) % #_K) + 1]
-		out[i] = bit32.bxor(string.byte(str, i), k)
-	end
-	return out
-end
+local player = Players.LocalPlayer
+local flyEnabled = false
+local noclipEnabled = false
+local godModeEnabled = false
+local slideHiddenLeft = false
+local moveModeEnabled = true
+local flySpeed = 75
+local minSpeed = 10
+local maxSpeed = 600
+local speedStep = 15
+local verticalDir = 0
+local autoForwardDir = 0
 
-local function _dec(bytes)
-	local out = table.create(#bytes)
-	for i = 1, #bytes do
-		local k = _K[((i - 1) % #_K) + 1]
-		out[i] = string.char(bit32.bxor(bytes[i], k))
-	end
-	return table.concat(out)
-end
+local savedCanCollide = {}
+local rainbowGradients = {}
+local rainbowTexts = {}
+local bv, bg
+local healthConn
+local pinnedCFrame = nil
 
--- يمكن تغيير النصوص هنا قبل التشفير ثم أخذ مصفوفة الأرقام من _enc(...)
-local _RAW = {
-	title = "مرحباً بك",
-	brand = "حقوق احمد مطور",
-	credit = "حقوق احمد مطور • ديسكورد: 8ypv",
-	load = "جاري تحميل السكربت...",
-	close = "×",
-	left = "‹",
-	right = "›",
-	move = "تحريك قائمة",
-	moveOn = "نقل: ON",
-	noclip = "اختراق الجدران",
-	noclipOn = "اختراق: ON",
-	god = "عدم الموت",
-	godOn = "عدم الموت: ON",
-	pin = "تثبيت مكان",
-	pinned = "مكان مثبت",
-	up = "رفع",
-	down = "نزول",
-	fwd = "قدام",
-	bwd = "وراء",
-	plus = "+",
-	minus = "-",
-	num = "رقم",
-	fly = "الطيران",
-	flyOn = "طيران: ON",
-	guiName = "AhmadDeveloperFlyGrid",
-	hrp = "HumanoidRootPart",
-	playerGui = "PlayerGui"
-}
+local PANEL_W = 300
+local PANEL_H = 108
+local ROW_H = PANEL_H / 3
+local CORNER_RAD = 9
 
-local _C = {}
-for k, v in pairs(_RAW) do
-	_C[k] = _enc(v)
-end
-_RAW = nil
-
-local _S = {}
-for k, v in pairs(_C) do
-	_S[k] = _dec(v)
-end
-
-local _P = Players.LocalPlayer
-local _st = {
-	f = false,
-	n = false,
-	g = false,
-	h = false,
-	m = true,
-	s = 75,
-	minS = 10,
-	maxS = 600,
-	stepS = 15,
-	v = 0,
-	a = 0
-}
-
-local _col = {}
-local _grads = {}
-local _txts = {}
-local _bv, _bg, _hc, _pin
-
-local _W = 300
-local _H = 108
-local _RH = _H / 3
-local _R = 9
-local _pos = UDim2.new(0, 16, 0.34, 0)
+local savedLeftPos = UDim2.new(0, 16, 0.34, 0)
 
 pcall(function()
 	StarterGui:SetCore("SendNotification", {
-		Title = _S.title,
-		Text = _S.credit,
+		Title = "مرحباً بك",
+		Text = SCRIPT_CREDIT,
 		Duration = 4
 	})
 end)
 
-local _pg = _P:WaitForChild(_S.playerGui)
-local _old = _pg:FindFirstChild(_S.guiName)
-if _old then
-	pcall(function() _old:Destroy() end)
+local playerGui = player:WaitForChild("PlayerGui")
+local oldGui = playerGui:FindFirstChild("AhmadDeveloperFlyGrid")
+if oldGui then
+	pcall(function() oldGui:Destroy() end)
 end
 
-local _g = Instance.new("ScreenGui")
-_g.Name = _S.guiName
-_g.ResetOnSpawn = false
-_g.IgnoreGuiInset = true
-_g.DisplayOrder = 999
-_g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-_g.Parent = _pg
+local gui = Instance.new("ScreenGui")
+gui.Name = "AhmadDeveloperFlyGrid"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
 
-local function _seq(ph)
-	local pts = {}
-	for i = 0, 6 do
-		local t = i / 6
-		table.insert(pts, ColorSequenceKeypoint.new(t, Color3.fromHSV((t + ph) % 1, 0.92, 1)))
+local function makeRainbowSequence(phase)
+	local stops = 6
+	local points = {}
+	for i = 0, stops do
+		local t = i / stops
+		local hue = (t + phase) % 1
+		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.92, 1)))
 	end
-	return ColorSequence.new(pts)
+	return ColorSequence.new(points)
 end
 
-local function _grad(obj, off)
-	local g = Instance.new("UIGradient")
-	g.Color = _seq(off or 0)
-	g.Rotation = 15
-	g.Parent = obj
-	table.insert(_grads, { g = g, off = off or 0 })
-	return g
+local function attachRainbowGradient(obj, offset)
+	local grad = Instance.new("UIGradient")
+	grad.Color = makeRainbowSequence(offset or 0)
+	grad.Rotation = 15
+	grad.Parent = obj
+	table.insert(rainbowGradients, {
+		grad = grad,
+		offset = offset or 0
+	})
+	return grad
 end
 
-local function _frameStyle(obj, th, rad, off)
-	if rad then
-		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, rad)
+local function styleRainbowCell(obj, thickness, radius, offset)
+	if radius then
+		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
 	end
-	local st = Instance.new("UIStroke")
-	st.Thickness = th or 1.4
-	st.Transparency = 0
-	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	st.Parent = obj
-	_grad(st, off or 0)
-	return st
+	local s = Instance.new("UIStroke")
+	s.Thickness = thickness or 1.4
+	s.Transparency = 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+	attachRainbowGradient(s, offset or 0)
+	return s
 end
 
-local _lf = Instance.new("Frame")
-_lf.Size = UDim2.new(0, 210, 0, 76)
-_lf.Position = UDim2.new(0.5, -105, 0.5, -38)
-_lf.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-_lf.BorderSizePixel = 0
-_lf.Parent = _g
-_frameStyle(_lf, 2, _R, 0.1)
+-- لوحة التحميل
+local loadingFrame = Instance.new("Frame")
+loadingFrame.Name = "LoadingCard"
+loadingFrame.Size = UDim2.new(0, 210, 0, 76)
+loadingFrame.Position = UDim2.new(0.5, -105, 0.5, -38)
+loadingFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+loadingFrame.BackgroundTransparency = 0
+loadingFrame.BorderSizePixel = 0
+loadingFrame.Parent = gui
+styleRainbowCell(loadingFrame, 2, CORNER_RAD, 0.1)
 
-local _lt = Instance.new("TextLabel")
-_lt.Size = UDim2.new(1, -12, 0, 24)
-_lt.Position = UDim2.new(0, 6, 0, 7)
-_lt.BackgroundTransparency = 1
-_lt.Text = _S.load
-_lt.TextColor3 = Color3.fromRGB(255, 255, 255)
-_lt.TextSize = 12
-_lt.Font = Enum.Font.GothamBlack
-_lt.Parent = _lf
-table.insert(_txts, { obj = _lt, off = 0.2, act = true })
+local loadTitle = Instance.new("TextLabel")
+loadTitle.Size = UDim2.new(1, -12, 0, 24)
+loadTitle.Position = UDim2.new(0, 6, 0, 7)
+loadTitle.BackgroundTransparency = 1
+loadTitle.Text = "جاري تحميل السكربت..."
+loadTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+loadTitle.TextSize = 12
+loadTitle.Font = Enum.Font.GothamBlack
+loadTitle.Parent = loadingFrame
+table.insert(rainbowTexts, { obj = loadTitle, offset = 0.2, active = true })
 
-local _ls = Instance.new("TextLabel")
-_ls.Size = UDim2.new(1, -12, 0, 16)
-_ls.Position = UDim2.new(0, 6, 0, 31)
-_ls.BackgroundTransparency = 1
-_ls.Text = _S.brand
-_ls.TextColor3 = Color3.fromRGB(255, 255, 255)
-_ls.TextSize = 10
-_ls.Font = Enum.Font.GothamBold
-_ls.Parent = _lf
-table.insert(_txts, { obj = _ls, off = 0.5, act = false })
+local loadSub = Instance.new("TextLabel")
+loadSub.Size = UDim2.new(1, -12, 0, 16)
+loadSub.Position = UDim2.new(0, 6, 0, 31)
+loadSub.BackgroundTransparency = 1
+loadSub.Text = SCRIPT_BRAND
+loadSub.TextColor3 = Color3.fromRGB(255, 255, 255)
+loadSub.TextSize = 10
+loadSub.Font = Enum.Font.GothamBold
+loadSub.Parent = loadingFrame
+table.insert(rainbowTexts, { obj = loadSub, offset = 0.5, active = false })
 
-local _bb = Instance.new("Frame")
-_bb.Size = UDim2.new(1, -20, 0, 8)
-_bb.Position = UDim2.new(0, 10, 0, 55)
-_bb.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
-_bb.BorderSizePixel = 0
-_bb.Parent = _lf
-Instance.new("UICorner", _bb).CornerRadius = UDim.new(1, 0)
+local barBg = Instance.new("Frame")
+barBg.Size = UDim2.new(1, -20, 0, 8)
+barBg.Position = UDim2.new(0, 10, 0, 55)
+barBg.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+barBg.BackgroundTransparency = 0
+barBg.BorderSizePixel = 0
+barBg.Parent = loadingFrame
+Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
 
-local _bf = Instance.new("Frame")
-_bf.Size = UDim2.new(0, 0, 1, 0)
-_bf.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-_bf.BorderSizePixel = 0
-_bf.Parent = _bb
-Instance.new("UICorner", _bf).CornerRadius = UDim.new(1, 0)
-_grad(_bf, 0.75)
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0, 0, 1, 0)
+barFill.Position = UDim2.new(0, 0, 0, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+barFill.BackgroundTransparency = 0
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+attachRainbowGradient(barFill, 0.75)
 
-local _pnl = Instance.new("Frame")
-_pnl.Size = UDim2.new(0, _W, 0, _H)
-_pnl.Position = _pos
-_pnl.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-_pnl.BorderSizePixel = 0
-_pnl.Active = true
-_pnl.Visible = false
-_pnl.Parent = _g
-_frameStyle(_pnl, 2, _R, 0)
+-- القائمة الرئيسية السوداء بالكامل بزوايا منحنية
+local panel = Instance.new("Frame")
+panel.Name = "MainGridPanel"
+panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
+panel.Position = savedLeftPos
+panel.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+panel.BackgroundTransparency = 0
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Visible = false
+panel.Parent = gui
+styleRainbowCell(panel, 2, CORNER_RAD, 0)
 
-local function _mkBtn(txt, x, y, w, h, fs, off)
-	local b = Instance.new("TextButton")
-	b.Position = UDim2.new(0, x, 0, y)
-	b.Size = UDim2.new(0, w, 0, h)
-	b.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-	b.BorderSizePixel = 0
-	b.Text = txt
-	b.TextColor3 = Color3.fromRGB(255, 255, 255)
-	b.TextSize = fs or 10
-	b.Font = Enum.Font.GothamBlack
-	b.TextTruncate = Enum.TextTruncate.AtEnd
-	b.Parent = _pnl
-	_frameStyle(b, 1.4, 6, off)
-	table.insert(_txts, { obj = b, off = off or 0, act = false })
-	return b
+local function makeGridButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(0, x, 0, y)
+	btn.Size = UDim2.new(0, w, 0, h)
+	btn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+	btn.BackgroundTransparency = 0
+	btn.BorderSizePixel = 0
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextSize = fontSize or 10
+	btn.Font = fontEnum or Enum.Font.GothamBlack
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.Parent = parent
+	styleRainbowCell(btn, 1.4, 6, offset)
+	table.insert(rainbowTexts, {
+		obj = btn,
+		offset = offset or 0,
+		active = false
+	})
+	return btn
 end
 
-local function _mkLbl(txt, x, y, w, h, fs, off)
-	local l = Instance.new("TextLabel")
-	l.Position = UDim2.new(0, x, 0, y)
-	l.Size = UDim2.new(0, w, 0, h)
-	l.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-	l.BorderSizePixel = 0
-	l.Text = txt
-	l.TextColor3 = Color3.fromRGB(255, 255, 255)
-	l.TextSize = fs or 10
-	l.Font = Enum.Font.GothamBlack
-	l.TextTruncate = Enum.TextTruncate.AtEnd
-	l.Parent = _pnl
-	_frameStyle(l, 1.4, 6, off)
-	table.insert(_txts, { obj = l, off = off or 0, act = false })
-	return l
+local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+	local lbl = Instance.new("TextLabel")
+	lbl.Position = UDim2.new(0, x, 0, y)
+	lbl.Size = UDim2.new(0, w, 0, h)
+	lbl.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+	lbl.BackgroundTransparency = 0
+	lbl.BorderSizePixel = 0
+	lbl.Text = text
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.TextSize = fontSize or 10
+	lbl.Font = fontEnum or Enum.Font.GothamBlack
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = parent
+	styleRainbowCell(lbl, 1.4, 6, offset)
+	table.insert(rainbowTexts, {
+		obj = lbl,
+		offset = offset or 0,
+		active = false
+	})
+	return lbl
 end
 
-local _bClose = _mkBtn(_S.close, 0, 0, 24, _RH, 13, 0.04)
-local _bHide = _mkBtn(_S.left, 24, 0, 24, _RH, 14, 0.10)
-local _bMove = _mkBtn(_S.move, 48, 0, 72, _RH, 8, 0.18)
-local _bClip = _mkBtn(_S.noclip, 120, 0, 76, _RH, 8, 0.26)
-local _bGod = _mkBtn(_S.god, 196, 0, 52, _RH, 8, 0.34)
-local _bPin = _mkBtn(_S.pin, 248, 0, 52, _RH, 8, 0.40)
+-- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، اختراق الجدران، عدم الموت، وتثبيت مكان
+local closeBtn = makeGridButton(panel, "×", 0, 0, 24, ROW_H, 13, Enum.Font.GothamBlack, 0.04)
+local hideLeftBtn = makeGridButton(panel, "‹", 24, 0, 24, ROW_H, 14, Enum.Font.GothamBlack, 0.10)
+local moveBtn = makeGridButton(panel, "تحريك قائمة", 48, 0, 72, ROW_H, 8, Enum.Font.GothamBlack, 0.18)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 120, 0, 76, ROW_H, 8, Enum.Font.GothamBlack, 0.26)
+local godBtn = makeGridButton(panel, "عدم الموت", 196, 0, 52, ROW_H, 8, Enum.Font.GothamBlack, 0.34)
+local pinBtn = makeGridButton(panel, "تثبيت مكان", 248, 0, 52, ROW_H, 8, Enum.Font.GothamBlack, 0.40)
 
-local _bUp = _mkBtn(_S.up, 0, _RH, 40, _RH, 10, 0.44)
-local _bFwd = _mkBtn(_S.fwd, 40, _RH, 42, _RH, 10, 0.52)
-local _bPlus = _mkBtn(_S.plus, 82, _RH, 34, _RH, 14, 0.60)
-local _lBrand = _mkLbl(_S.brand, 116, _RH, 184, _RH, 10, 0.68)
+-- الصف الثاني: رفع، قدام، زيادة سرعة (+)، وحقوق أحمد مطور
+local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
+local forwardBtn = makeGridButton(panel, "قدام", 40, ROW_H, 42, ROW_H, 10, Enum.Font.GothamBlack, 0.52)
+local plusBtn = makeGridButton(panel, "+", 82, ROW_H, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.60)
+local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 116, ROW_H, 184, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
 
-local _bDown = _mkBtn(_S.down, 0, _RH * 2, 40, _RH, 10, 0.75)
-local _bBwd = _mkBtn(_S.bwd, 40, _RH * 2, 42, _RH, 10, 0.82)
-local _bMinus = _mkBtn(_S.minus, 82, _RH * 2, 34, _RH, 14, 0.88)
+-- الصف الثالث: نزول، وراء، تقليل سرعة (-)، خانة الرقم المباشرة، وزر الطيران
+local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.75)
+local backwardBtn = makeGridButton(panel, "وراء", 40, ROW_H * 2, 42, ROW_H, 10, Enum.Font.GothamBlack, 0.82)
+local minusBtn = makeGridButton(panel, "-", 82, ROW_H * 2, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.88)
 
-local _tSpeed = Instance.new("TextBox")
-_tSpeed.Position = UDim2.new(0, 116, 0, _RH * 2)
-_tSpeed.Size = UDim2.new(0, 54, 0, _RH)
-_tSpeed.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-_tSpeed.BorderSizePixel = 0
-_tSpeed.ClearTextOnFocus = true
-_tSpeed.Text = tostring(_st.s)
-_tSpeed.PlaceholderText = _S.num
-_tSpeed.PlaceholderColor3 = Color3.fromRGB(190, 190, 200)
-_tSpeed.TextColor3 = Color3.fromRGB(255, 255, 255)
-_tSpeed.TextSize = 11
-_tSpeed.Font = Enum.Font.GothamBlack
-_tSpeed.Parent = _pnl
-_frameStyle(_tSpeed, 1.4, 6, 0.92)
-table.insert(_txts, { obj = _tSpeed, off = 0.92, act = false })
+local speedNumBox = Instance.new("TextBox")
+speedNumBox.Position = UDim2.new(0, 116, 0, ROW_H * 2)
+speedNumBox.Size = UDim2.new(0, 54, 0, ROW_H)
+speedNumBox.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+speedNumBox.BackgroundTransparency = 0
+speedNumBox.BorderSizePixel = 0
+speedNumBox.ClearTextOnFocus = true
+speedNumBox.Text = tostring(flySpeed)
+speedNumBox.PlaceholderText = "رقم"
+speedNumBox.PlaceholderColor3 = Color3.fromRGB(190, 190, 200)
+speedNumBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedNumBox.TextSize = 11
+speedNumBox.Font = Enum.Font.GothamBlack
+speedNumBox.Parent = panel
+styleRainbowCell(speedNumBox, 1.4, 6, 0.92)
+table.insert(rainbowTexts, {
+	obj = speedNumBox,
+	offset = 0.92,
+	active = false
+})
 
-local _bFly = _mkBtn(_S.fly, 170, _RH * 2, 130, _RH, 10, 0.98)
+local flyToggleBtn = makeGridButton(panel, "الطيران", 170, ROW_H * 2, 130, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
 
-local _bRest = Instance.new("TextButton")
-_bRest.Position = UDim2.new(0, 0, 0.34 * Camera.ViewportSize.Y, 0)
-_bRest.Size = UDim2.new(0, 24, 0, 42)
-_bRest.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-_bRest.BorderSizePixel = 0
-_bRest.Text = _S.right
-_bRest.TextColor3 = Color3.fromRGB(255, 255, 255)
-_bRest.TextSize = 16
-_bRest.Font = Enum.Font.GothamBlack
-_bRest.Visible = false
-_bRest.Parent = _g
-_frameStyle(_bRest, 1.4, 6, 0.3)
-table.insert(_txts, { obj = _bRest, off = 0.3, act = false })
+-- زر صغير طافٍ لليسار لإرجاع السكربت بعد الانزلاق
+local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * Camera.ViewportSize.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
+restoreTabBtn.Visible = false
 
-local function _setAct(obj, val)
-	for _, item in ipairs(_txts) do
-		if item.obj == obj then
-			item.act = val
+local function setObjActive(targetObj, state)
+	for _, entry in ipairs(rainbowTexts) do
+		if entry.obj == targetObj then
+			entry.active = state
 			break
 		end
 	end
 end
 
-local function _uiMove()
-	_setAct(_bMove, _st.m)
-	_bMove.Text = _st.m and _S.moveOn or _S.move
-	_bMove.BackgroundColor3 = _st.m and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
+local function refreshMoveButtonVisual()
+	setObjActive(moveBtn, moveModeEnabled)
+	moveBtn.Text = moveModeEnabled and "نقل: ON" or "تحريك قائمة"
+	moveBtn.BackgroundColor3 = moveModeEnabled and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
 end
-_uiMove()
 
-local _drag, _inp, _dStart, _sPos = false, nil, Vector2.zero, UDim2.new()
-local function _startDrag(input)
-	if not _st.m or _st.h then return end
+refreshMoveButtonVisual()
+
+-- سحب مباشر للقائمة لأي مكان (لمس + ماوس)
+local dragging = false
+local activeDragInput = nil
+local dragStart = Vector2.zero
+local startPos = UDim2.new()
+
+local function beginPanelDrag(input)
+	if not moveModeEnabled or slideHiddenLeft then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		_drag = true
-		_inp = input
-		_dStart = Vector2.new(input.Position.X, input.Position.Y)
-		_sPos = _pnl.Position
+		dragging = true
+		activeDragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startPos = panel.Position
 	end
 end
 
-_pnl.InputBegan:Connect(_startDrag)
-_bMove.InputBegan:Connect(_startDrag)
+panel.InputBegan:Connect(function(input)
+	beginPanelDrag(input)
+end)
 
-_bMove.Activated:Connect(function()
-	_st.m = not _st.m
-	_uiMove()
+moveBtn.InputBegan:Connect(function(input)
+	beginPanelDrag(input)
+end)
+
+moveBtn.Activated:Connect(function()
+	moveModeEnabled = not moveModeEnabled
+	refreshMoveButtonVisual()
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if _drag and input == _inp then
+	if dragging and input == activeDragInput then
 		local now = Vector2.new(input.Position.X, input.Position.Y)
-		local delta = now - _dStart
+		local delta = now - dragStart
 		local vp = Camera.ViewportSize
-		local mx = math.max(0, vp.X - _pnl.AbsoluteSize.X)
-		local my = math.max(0, vp.Y - _pnl.AbsoluteSize.Y)
-		_pnl.Position = UDim2.new(0, math.clamp(_sPos.X.Offset + delta.X, 0, mx), 0, math.clamp(_sPos.Y.Offset + delta.Y, 0, my))
-		_pos = _pnl.Position
+		local maxX = math.max(0, vp.X - panel.AbsoluteSize.X)
+		local maxY = math.max(0, vp.Y - panel.AbsoluteSize.Y)
+
+		local nx = math.clamp(startPos.X.Offset + delta.X, 0, maxX)
+		local ny = math.clamp(startPos.Y.Offset + delta.Y, 0, maxY)
+		panel.Position = UDim2.new(0, nx, 0, ny)
+		savedLeftPos = panel.Position
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if input == _inp then
-		_drag = false
-		_inp = nil
+	if input == activeDragInput then
+		dragging = false
+		activeDragInput = nil
 	end
 end)
 
-local function _syncSpd()
-	_tSpeed.Text = tostring(_st.s)
+local function syncSpeedText()
+	speedNumBox.Text = tostring(flySpeed)
 end
 
-local function _setSpdTxt(raw)
-	local n = tonumber(tostring(raw or ""):gsub("[^%d]", ""))
-	if n then
-		_st.s = math.clamp(math.floor(n), _st.minS, _st.maxS)
+local function setSpeedFromText(rawText)
+	local digits = tostring(rawText or ""):gsub("[^%d]", "")
+	local num = tonumber(digits)
+	if num then
+		flySpeed = math.clamp(math.floor(num), minSpeed, maxSpeed)
 	end
-	_syncSpd()
+	syncSpeedText()
 end
 
-local function _uiVert()
-	_setAct(_bUp, _st.v == 1)
-	_setAct(_bDown, _st.v == -1)
-	_bUp.BackgroundColor3 = _st.v == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
-	_bDown.BackgroundColor3 = _st.v == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+local function refreshVerticalVisual()
+	setObjActive(upBtn, verticalDir == 1)
+	setObjActive(downBtn, verticalDir == -1)
+	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
 end
 
-local function _uiFwd()
-	_setAct(_bFwd, _st.a == 1)
-	_setAct(_bBwd, _st.a == -1)
-	_bFwd.BackgroundColor3 = _st.a == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
-	_bBwd.BackgroundColor3 = _st.a == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+local function refreshForwardBackwardVisual()
+	setObjActive(forwardBtn, autoForwardDir == 1)
+	setObjActive(backwardBtn, autoForwardDir == -1)
+	forwardBtn.BackgroundColor3 = autoForwardDir == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+	backwardBtn.BackgroundColor3 = autoForwardDir == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
 end
 
-local function _uiPin()
-	local on = _pin ~= nil
-	_setAct(_bPin, on)
-	_bPin.Text = on and _S.pinned or _S.pin
-	_bPin.BackgroundColor3 = on and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
+local function refreshPinVisual()
+	local isPinned = pinnedCFrame ~= nil
+	setObjActive(pinBtn, isPinned)
+	pinBtn.Text = isPinned and "مكان مثبت" or "تثبيت مكان"
+	pinBtn.BackgroundColor3 = isPinned and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
 end
 
-local function _togglePin()
-	local c = _P.Character
-	local r = c and c:FindFirstChild(_S.hrp)
-	if not r then return end
-	if _pin == nil then
-		_pin = r.CFrame
-		_uiPin()
+local function togglePinLocation()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	if pinnedCFrame == nil then
+		pinnedCFrame = root.CFrame
+		refreshPinVisual()
 	else
-		local cf = _pin
-		_pin = nil
-		_uiPin()
+		local targetCF = pinnedCFrame
+		pinnedCFrame = nil
+		refreshPinVisual()
 		pcall(function()
-			r.AssemblyLinearVelocity = Vector3.zero
-			r.AssemblyAngularVelocity = Vector3.zero
-			r.CFrame = cf
-			if _bg then
-				_bg.CFrame = CFrame.lookAt(r.Position, r.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = targetCF
+			if bg then
+				bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 			end
 		end)
 	end
 end
 
-local function _guardGod()
-	if not _st.g then return end
-	local c = _P.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	if h and h.Parent then
+local function enforceGodMode()
+	if not godModeEnabled then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Parent then
 		pcall(function()
-			if h.MaxHealth <= 0 then h.MaxHealth = 100 end
-			if h.Health < h.MaxHealth then h.Health = h.MaxHealth end
-			h:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-			if h:GetState() == Enum.HumanoidStateType.Dead then
-				h:ChangeState(Enum.HumanoidStateType.GettingUp)
-				h.Health = h.MaxHealth
+			if hum.MaxHealth <= 0 then
+				hum.MaxHealth = 100
+			end
+			if hum.Health < hum.MaxHealth then
+				hum.Health = hum.MaxHealth
+			end
+			hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+			if hum:GetState() == Enum.HumanoidStateType.Dead then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+				hum.Health = hum.MaxHealth
 			end
 		end)
 	end
 end
 
-local function _bindGod()
-	if _hc then _hc:Disconnect() _hc = nil end
-	if not _st.g then return end
-	local c = _P.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	if h then
-		_guardGod()
-		_hc = h.HealthChanged:Connect(function()
-			if _st.g then _guardGod() end
+local function bindGodModeWatcher()
+	if healthConn then
+		healthConn:Disconnect()
+		healthConn = nil
+	end
+	if not godModeEnabled then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		enforceGodMode()
+		healthConn = hum.HealthChanged:Connect(function()
+			if godModeEnabled then
+				enforceGodMode()
+			end
 		end)
 	end
 end
 
-local function _uiGod()
-	_setAct(_bGod, _st.g)
-	_bGod.Text = _st.g and _S.godOn or _S.god
-	_bGod.BackgroundColor3 = _st.g and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
+local function refreshGodModeVisual()
+	setObjActive(godBtn, godModeEnabled)
+	godBtn.Text = godModeEnabled and "عدم الموت: ON" or "عدم الموت"
+	godBtn.BackgroundColor3 = godModeEnabled and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
 end
 
-local function _restCol()
-	for p, old in pairs(_col) do
-		if p and p.Parent then
-			pcall(function() p.CanCollide = old end)
+local function restoreCollisions()
+	for part, oldState in pairs(savedCanCollide) do
+		if part and part.Parent then
+			pcall(function()
+				part.CanCollide = oldState
+			end)
 		end
 	end
-	_col = {}
+	savedCanCollide = {}
 end
 
-local function _applyClip()
-	local c = _P.Character
-	if not c then return end
-	for _, p in ipairs(c:GetDescendants()) do
-		if p:IsA("BasePart") then
-			if _col[p] == nil then _col[p] = p.CanCollide end
-			p.CanCollide = false
+local function applyNoclip()
+	local char = player.Character
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if savedCanCollide[part] == nil then
+				savedCanCollide[part] = part.CanCollide
+			end
+			part.CanCollide = false
 		end
 	end
 end
 
-local function _uiClip()
-	_setAct(_bClip, _st.n)
-	_bClip.Text = _st.n and _S.noclipOn or _S.noclip
-	_bClip.BackgroundColor3 = _st.n and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
-end
-
-local function _ensureMovers(r)
-	if not r or not r.Parent then return end
-	if not _bv or not _bv.Parent or _bv.Parent ~= r then
-		if _bv then pcall(function() _bv:Destroy() end) end
-		_bv = Instance.new("BodyVelocity")
-		_bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-		_bv.Velocity = Vector3.zero
-		_bv.Parent = r
-	end
-	if not _bg or not _bg.Parent or _bg.Parent ~= r then
-		if _bg then pcall(function() _bg:Destroy() end) end
-		_bg = Instance.new("BodyGyro")
-		_bg.MaxTorque = Vector3.new(4000, 99999, 4000)
-		_bg.P = 2000
-		_bg.D = 220
-		_bg.CFrame = CFrame.lookAt(r.Position, r.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
-		_bg.Parent = r
+local function refreshNoclipState()
+	if noclipEnabled then
+		noclipBtn.Text = "اختراق: ON"
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+		setObjActive(noclipBtn, true)
+	else
+		noclipBtn.Text = "اختراق الجدران"
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+		setObjActive(noclipBtn, false)
 	end
 end
 
-local function _stopFly()
-	_st.f = false
-	_st.v = 0
-	_st.a = 0
-	_uiVert()
-	_uiFwd()
-	_setAct(_bFly, false)
-	_bFly.Text = _S.fly
-	_bFly.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-	if _bv then pcall(function() _bv:Destroy() end) _bv = nil end
-	if _bg then pcall(function() _bg:Destroy() end) _bg = nil end
-	local c = _P.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	local r = c and c:FindFirstChild(_S.hrp)
-	if h then
-		h.PlatformStand = false
-		h.AutoRotate = true
+local function ensureFlightMovers(root)
+	if not root or not root.Parent then return end
+	if not bv or not bv.Parent or bv.Parent ~= root then
+		if bv then pcall(function() bv:Destroy() end) end
+		bv = Instance.new("BodyVelocity")
+		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+		bv.Velocity = Vector3.zero
+		bv.Parent = root
+	end
+	if not bg or not bg.Parent or bg.Parent ~= root then
+		if bg then pcall(function() bg:Destroy() end) end
+		bg = Instance.new("BodyGyro")
+		bg.MaxTorque = Vector3.new(4000, 99999, 4000)
+		bg.P = 2000
+		bg.D = 220
+		bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
+		bg.Parent = root
+	end
+end
+
+local function stopFlight()
+	flyEnabled = false
+	verticalDir = 0
+	autoForwardDir = 0
+	refreshVerticalVisual()
+	refreshForwardBackwardVisual()
+	flyToggleBtn.Text = "الطيران"
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+	setObjActive(flyToggleBtn, false)
+
+	if bv then pcall(function() bv:Destroy() end) bv = nil end
+	if bg then pcall(function() bg:Destroy() end) bg = nil end
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if hum then
+		hum.PlatformStand = false
+		hum.AutoRotate = true
 		pcall(function()
-			h:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
-			h:ChangeState(Enum.HumanoidStateType.GettingUp)
+			hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 		end)
 	end
-	if r then
-		r.AssemblyLinearVelocity = Vector3.zero
-		r.AssemblyAngularVelocity = Vector3.zero
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 	end
-	if not _st.n then _restCol() end
+
+	if not noclipEnabled then
+		restoreCollisions()
+	end
 end
 
-local function _startFly()
-	local c = _P.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	local r = c and c:FindFirstChild(_S.hrp)
-	if not h or not r then return end
-	if _bv then pcall(function() _bv:Destroy() end) _bv = nil end
-	if _bg then pcall(function() _bg:Destroy() end) _bg = nil end
-	_st.f = true
-	_st.v = 0
-	_st.a = 0
-	_uiVert()
-	_uiFwd()
-	_setAct(_bFly, true)
-	_bFly.Text = _S.flyOn
-	_bFly.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-	h.PlatformStand = false
-	h.AutoRotate = true
+local function startFlight()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root then return end
+
+	if bv then pcall(function() bv:Destroy() end) bv = nil end
+	if bg then pcall(function() bg:Destroy() end) bg = nil end
+
+	flyEnabled = true
+	verticalDir = 0
+	autoForwardDir = 0
+	refreshVerticalVisual()
+	refreshForwardBackwardVisual()
+	flyToggleBtn.Text = "طيران: ON"
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+	setObjActive(flyToggleBtn, true)
+
+	hum.PlatformStand = false
+	hum.AutoRotate = true
 	pcall(function()
-		h:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-		if h:GetState() == Enum.HumanoidStateType.Swimming then
-			h:ChangeState(Enum.HumanoidStateType.Freefall)
+		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+			hum:ChangeState(Enum.HumanoidStateType.Freefall)
 		end
 	end)
-	r.AssemblyLinearVelocity = Vector3.zero
-	r.AssemblyAngularVelocity = Vector3.zero
-	_ensureMovers(r)
+
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	ensureFlightMovers(root)
 end
 
-local function _slideLeft(hide)
-	_st.h = hide
-	if hide then
-		_pos = _pnl.Position
-		local tw = TweenService:Create(_pnl, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = UDim2.new(0, -_W - 12, _pnl.Position.Y.Scale, _pnl.Position.Y.Offset)
+local function setSlideLeftState(hidden)
+	slideHiddenLeft = hidden
+	if hidden then
+		savedLeftPos = panel.Position
+		local targetPos = UDim2.new(0, -PANEL_W - 12, panel.Position.Y.Scale, panel.Position.Y.Offset)
+		local tw = TweenService:Create(panel, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = targetPos
 		})
 		tw:Play()
 		tw.Completed:Connect(function()
-			if _st.h then
-				_pnl.Visible = false
-				_bRest.Position = UDim2.new(0, 4, _pnl.Position.Y.Scale, _pnl.Position.Y.Offset + (_H / 2) - 21)
-				_bRest.Visible = true
+			if slideHiddenLeft then
+				panel.Visible = false
+				restoreTabBtn.Position = UDim2.new(0, 4, panel.Position.Y.Scale, panel.Position.Y.Offset + (PANEL_H / 2) - 21)
+				restoreTabBtn.Visible = true
 			end
 		end)
 	else
-		_bRest.Visible = false
-		_pnl.Position = UDim2.new(0, -_W - 12, _pos.Y.Scale, _pos.Y.Offset)
-		_pnl.Visible = true
-		TweenService:Create(_pnl, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = _pos
-		}):Play()
+		restoreTabBtn.Visible = false
+		panel.Position = UDim2.new(0, -PANEL_W - 12, savedLeftPos.Y.Scale, savedLeftPos.Y.Offset)
+		panel.Visible = true
+		local tw = TweenService:Create(panel, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = savedLeftPos
+		})
+		tw:Play()
 	end
 end
 
-_bClose.Activated:Connect(function()
-	_stopFly()
-	_st.g = false
-	if _hc then _hc:Disconnect() _hc = nil end
-	_st.n = false
-	_restCol()
-	_g:Destroy()
+closeBtn.Activated:Connect(function()
+	stopFlight()
+	godModeEnabled = false
+	if healthConn then healthConn:Disconnect() healthConn = nil end
+	noclipEnabled = false
+	restoreCollisions()
+	gui:Destroy()
 end)
 
-_bHide.Activated:Connect(function() _slideLeft(not _st.h) end)
-_bRest.Activated:Connect(function() _slideLeft(false) end)
-_bGod.Activated:Connect(function() _st.g = not _st.g _uiGod() _bindGod() end)
-_bPin.Activated:Connect(_togglePin)
-
-_bClip.Activated:Connect(function()
-	_st.n = not _st.n
-	_uiClip()
-	if _st.n then _applyClip() elseif not _st.f then _restCol() end
+hideLeftBtn.Activated:Connect(function()
+	setSlideLeftState(not slideHiddenLeft)
 end)
 
-_bPlus.Activated:Connect(function() _st.s = math.clamp(_st.s + _st.stepS, _st.minS, _st.maxS) _syncSpd() end)
-_bMinus.Activated:Connect(function() _st.s = math.clamp(_st.s - _st.stepS, _st.minS, _st.maxS) _syncSpd() end)
-_tSpeed.FocusLost:Connect(function() _setSpdTxt(_tSpeed.Text) end)
+restoreTabBtn.Activated:Connect(function()
+	setSlideLeftState(false)
+end)
 
-_bUp.Activated:Connect(function() if not _st.f then _startFly() end _st.v = (_st.v == 1) and 0 or 1 _uiVert() end)
-_bDown.Activated:Connect(function() if not _st.f then _startFly() end _st.v = (_st.v == -1) and 0 or -1 _uiVert() end)
-_bFwd.Activated:Connect(function() if not _st.f then _startFly() end _st.a = (_st.a == 1) and 0 or 1 _uiFwd() end)
-_bBwd.Activated:Connect(function() if not _st.f then _startFly() end _st.a = (_st.a == -1) and 0 or -1 _uiFwd() end)
-_bFly.Activated:Connect(function() if _st.f then _stopFly() else _startFly() end end)
+godBtn.Activated:Connect(function()
+	godModeEnabled = not godModeEnabled
+	refreshGodModeVisual()
+	bindGodModeWatcher()
+end)
+
+pinBtn.Activated:Connect(function()
+	togglePinLocation()
+end)
+
+noclipBtn.Activated:Connect(function()
+	noclipEnabled = not noclipEnabled
+	refreshNoclipState()
+	if noclipEnabled then
+		applyNoclip()
+	elseif not flyEnabled then
+		restoreCollisions()
+	end
+end)
+
+plusBtn.Activated:Connect(function()
+	flySpeed = math.clamp(flySpeed + speedStep, minSpeed, maxSpeed)
+	syncSpeedText()
+end)
+
+minusBtn.Activated:Connect(function()
+	flySpeed = math.clamp(flySpeed - speedStep, minSpeed, maxSpeed)
+	syncSpeedText()
+end)
+
+speedNumBox.FocusLost:Connect(function()
+	setSpeedFromText(speedNumBox.Text)
+end)
+
+upBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	verticalDir = (verticalDir == 1) and 0 or 1
+	refreshVerticalVisual()
+end)
+
+downBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	verticalDir = (verticalDir == -1) and 0 or -1
+	refreshVerticalVisual()
+end)
+
+forwardBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	autoForwardDir = (autoForwardDir == 1) and 0 or 1
+	refreshForwardBackwardVisual()
+end)
+
+backwardBtn.Activated:Connect(function()
+	if not flyEnabled then
+		startFlight()
+	end
+	autoForwardDir = (autoForwardDir == -1) and 0 or -1
+	refreshForwardBackwardVisual()
+end)
+
+flyToggleBtn.Activated:Connect(function()
+	if flyEnabled then
+		stopFlight()
+	else
+		startFlight()
+	end
+end)
 
 RunService.Stepped:Connect(function()
-	if _st.n or _st.f then pcall(_applyClip) end
-	if _st.g then _guardGod() end
+	if noclipEnabled or flyEnabled then
+		pcall(applyNoclip)
+	end
+	if godModeEnabled then
+		enforceGodMode()
+	end
 end)
 
 RunService.RenderStepped:Connect(function(dt)
-	local ph = (os.clock() * 0.25) % 1
-	for _, it in ipairs(_grads) do it.g.Color = _seq((ph + it.off) % 1) end
-	for _, it in ipairs(_txts) do
-		it.obj.TextColor3 = Color3.fromHSV((ph + it.off) % 1, it.act and 0.25 or 0.78, 1)
+	local phase = (os.clock() * 0.25) % 1
+
+	for _, entry in ipairs(rainbowGradients) do
+		entry.grad.Color = makeRainbowSequence((phase + entry.offset) % 1)
 	end
-	if _st.g then _guardGod() end
-	local c = _P.Character
-	local h = c and c:FindFirstChildOfClass("Humanoid")
-	local r = c and c:FindFirstChild(_S.hrp)
-	if not c or not h or not r then return end
-	if _st.f then
-		_ensureMovers(r)
-		h.PlatformStand = false
-		h.AutoRotate = true
-		if h:GetState() == Enum.HumanoidStateType.Swimming then
-			pcall(function() h:ChangeState(Enum.HumanoidStateType.Freefall) end)
+
+	for _, entry in ipairs(rainbowTexts) do
+		local hue = (phase + entry.offset) % 1
+		local sat = entry.active and 0.25 or 0.78
+		entry.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
+	end
+
+	if brandLbl.Text ~= SCRIPT_BRAND then
+		brandLbl.Text = SCRIPT_BRAND
+	end
+
+	if godModeEnabled then
+		enforceGodMode()
+	end
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not root then return end
+
+	if flyEnabled then
+		ensureFlightMovers(root)
+		hum.PlatformStand = false
+		hum.AutoRotate = true
+		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.Freefall)
+			end)
 		end
-		local mv = h.MoveDirection
-		local lk = Camera.CFrame.LookVector
-		local rt = Camera.CFrame.RightVector
-		local fl = Vector3.new(lk.X, 0, lk.Z)
-		local fr = Vector3.new(rt.X, 0, rt.Z)
-		fl = fl.Magnitude > 0.001 and fl.Unit or Vector3.new(0, 0, -1)
-		fr = fr.Magnitude > 0.001 and fr.Unit or Vector3.new(1, 0, 0)
-		local fAmt = (_st.a ~= 0) and _st.a or mv:Dot(fl)
-		local rAmt = mv:Dot(fr)
-		local dir = (fr * rAmt) + (fl * fAmt)
-		if _st.v ~= 0 then dir = dir + Vector3.new(0, _st.v * 1.0, 0) end
-		local tv = dir.Magnitude > 0.05 and (dir.Unit * _st.s) or Vector3.zero
-		local sdt = math.clamp(dt or 0.016, 0.001, 0.05)
-		if _bv then _bv.Velocity = _bv.Velocity:Lerp(tv, math.clamp(sdt * 18, 0.15, 0.9)) end
-		local fd = Vector3.new(dir.X, 0, dir.Z)
-		local fv = fd.Magnitude > 0.05 and fd.Unit or fl
-		if _bg then _bg.CFrame = _bg.CFrame:Lerp(CFrame.lookAt(r.Position, r.Position + fv), math.clamp(sdt * 12, 0.12, 0.8)) end
+
+		local move = hum.MoveDirection
+		local look = Camera.CFrame.LookVector
+		local right = Camera.CFrame.RightVector
+
+		local flatLook = Vector3.new(look.X, 0, look.Z)
+		local flatRight = Vector3.new(right.X, 0, right.Z)
+		if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit else flatLook = Vector3.new(0, 0, -1) end
+		if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit else flatRight = Vector3.new(1, 0, 0) end
+
+		local forwardAmt = move:Dot(flatLook)
+		local rightAmt = move:Dot(flatRight)
+
+		if autoForwardDir ~= 0 then
+			forwardAmt = autoForwardDir
+		end
+
+		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
+		if verticalDir ~= 0 then
+			dir = dir + Vector3.new(0, verticalDir * 1.0, 0)
+		end
+
+		local targetVel = Vector3.zero
+		if dir.Magnitude > 0.05 then
+			targetVel = dir.Unit * flySpeed
+		end
+
+		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
+		if bv then
+			bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
+		end
+
+		local flatDir = Vector3.new(dir.X, 0, dir.Z)
+		local faceVec = flatDir.Magnitude > 0.05 and flatDir.Unit or flatLook
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceVec)
+		if bg then
+			bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
+		end
 	end
 end)
 
-_P.CharacterAdded:Connect(function(nc)
-	_stopFly()
-	_st.n = false
-	_uiClip()
-	_restCol()
+player.CharacterAdded:Connect(function(newChar)
+	stopFlight()
+	noclipEnabled = false
+	refreshNoclipState()
+	restoreCollisions()
 	task.spawn(function()
-		nc:WaitForChild("Humanoid", 5)
-		if _st.g then _bindGod() end
+		newChar:WaitForChild("Humanoid", 5)
+		if godModeEnabled then
+			bindGodModeWatcher()
+		end
 	end)
 end)
 
 task.spawn(function()
-	local tw = TweenService:Create(_bf, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = UDim2.new(1, 0, 1, 0)
-	})
-	tw:Play()
-	tw.Completed:Wait()
+	local fillTween = TweenService:Create(
+		barFill,
+		TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = UDim2.new(1, 0, 1, 0) }
+	)
+	fillTween:Play()
+	fillTween.Completed:Wait()
 	task.wait(0.15)
-	_lf:Destroy()
-	_pnl.Visible = true
+	loadingFrame:Destroy()
+	panel.Visible = true
 end)
