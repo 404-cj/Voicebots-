@@ -11,6 +11,7 @@ local SCRIPT_CREDIT = "حقوق احمد مطور • ديسكورد: 8ypv"
 local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
+local godModeEnabled = false
 local slideHiddenLeft = false
 local moveModeEnabled = true
 local flySpeed = 75
@@ -24,8 +25,9 @@ local savedCanCollide = {}
 local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
+local healthConn
 
-local PANEL_W = 264
+local PANEL_W = 286
 local PANEL_H = 104
 local ROW_H = PANEL_H / 3
 local CORNER_RAD = 9
@@ -199,26 +201,27 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	return lbl
 end
 
--- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، واختراق الجدران
-local closeBtn = makeGridButton(panel, "×", 0, 0, 28, ROW_H, 13, Enum.Font.GothamBlack, 0.06)
-local hideLeftBtn = makeGridButton(panel, "‹", 28, 0, 28, ROW_H, 14, Enum.Font.GothamBlack, 0.14)
-local moveBtn = makeGridButton(panel, "تحريك قائمة", 56, 0, 96, ROW_H, 9, Enum.Font.GothamBlack, 0.24)
-local noclipBtn = makeGridButton(panel, "اختراق الجدران", 152, 0, 112, ROW_H, 9, Enum.Font.GothamBlack, 0.34)
+-- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، اختراق الجدران، وعدم الموت
+local closeBtn = makeGridButton(panel, "×", 0, 0, 26, ROW_H, 13, Enum.Font.GothamBlack, 0.05)
+local hideLeftBtn = makeGridButton(panel, "‹", 26, 0, 26, ROW_H, 14, Enum.Font.GothamBlack, 0.12)
+local moveBtn = makeGridButton(panel, "تحريك قائمة", 52, 0, 82, ROW_H, 8, Enum.Font.GothamBlack, 0.22)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 134, 0, 86, ROW_H, 8, Enum.Font.GothamBlack, 0.30)
+local godBtn = makeGridButton(panel, "عدم الموت", 220, 0, 66, ROW_H, 8, Enum.Font.GothamBlack, 0.38)
 
 -- الصف الثاني: رفع، قدام، زيادة سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 36, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
-local forwardBtn = makeGridButton(panel, "قدام", 36, ROW_H, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.52)
-local plusBtn = makeGridButton(panel, "+", 74, ROW_H, 32, ROW_H, 14, Enum.Font.GothamBlack, 0.60)
-local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 106, ROW_H, 158, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
+local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
+local forwardBtn = makeGridButton(panel, "قدام", 38, ROW_H, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.52)
+local plusBtn = makeGridButton(panel, "+", 78, ROW_H, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.60)
+local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 112, ROW_H, 174, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
 
 -- الصف الثالث: نزول، وراء، تقليل سرعة (-)، خانة الرقم المباشرة، وزر الطيران
-local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 36, ROW_H, 10, Enum.Font.GothamBlack, 0.75)
-local backwardBtn = makeGridButton(panel, "وراء", 36, ROW_H * 2, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.82)
-local minusBtn = makeGridButton(panel, "-", 74, ROW_H * 2, 32, ROW_H, 14, Enum.Font.GothamBlack, 0.88)
+local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.75)
+local backwardBtn = makeGridButton(panel, "وراء", 38, ROW_H * 2, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.82)
+local minusBtn = makeGridButton(panel, "-", 78, ROW_H * 2, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.88)
 
 local speedNumBox = Instance.new("TextBox")
-speedNumBox.Position = UDim2.new(0, 106, 0, ROW_H * 2)
-speedNumBox.Size = UDim2.new(0, 48, 0, ROW_H)
+speedNumBox.Position = UDim2.new(0, 112, 0, ROW_H * 2)
+speedNumBox.Size = UDim2.new(0, 52, 0, ROW_H)
 speedNumBox.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 speedNumBox.BackgroundTransparency = 0
 speedNumBox.BorderSizePixel = 0
@@ -237,7 +240,7 @@ table.insert(rainbowTexts, {
 	active = false
 })
 
-local flyToggleBtn = makeGridButton(panel, "الطيران", 154, ROW_H * 2, 110, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
+local flyToggleBtn = makeGridButton(panel, "الطيران", 164, ROW_H * 2, 122, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
 
 -- زر صغير طافٍ لليسار لإرجاع السكربت بعد الانزلاق
 local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * Camera.ViewportSize.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
@@ -336,6 +339,46 @@ local function refreshForwardBackwardVisual()
 	setObjActive(backwardBtn, autoForwardDir == -1)
 	forwardBtn.BackgroundColor3 = autoForwardDir == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
 	backwardBtn.BackgroundColor3 = autoForwardDir == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+end
+
+local function enforceGodMode()
+	if not godModeEnabled then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Parent then
+		pcall(function()
+			if hum.MaxHealth <= 0 then
+				hum.MaxHealth = 100
+			end
+			if hum.Health < hum.MaxHealth then
+				hum.Health = hum.MaxHealth
+			end
+		end)
+	end
+end
+
+local function bindGodModeWatcher()
+	if healthConn then
+		healthConn:Disconnect()
+		healthConn = nil
+	end
+	if not godModeEnabled then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		enforceGodMode()
+		healthConn = hum.HealthChanged:Connect(function()
+			if godModeEnabled then
+				enforceGodMode()
+			end
+		end)
+	end
+end
+
+local function refreshGodModeVisual()
+	setObjActive(godBtn, godModeEnabled)
+	godBtn.Text = godModeEnabled and "عدم الموت: ON" or "عدم الموت"
+	godBtn.BackgroundColor3 = godModeEnabled and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
 end
 
 local function restoreCollisions()
@@ -478,6 +521,8 @@ end
 
 closeBtn.Activated:Connect(function()
 	stopFlight()
+	godModeEnabled = false
+	if healthConn then healthConn:Disconnect() healthConn = nil end
 	noclipEnabled = false
 	restoreCollisions()
 	gui:Destroy()
@@ -489,6 +534,12 @@ end)
 
 restoreTabBtn.Activated:Connect(function()
 	setSlideLeftState(false)
+end)
+
+godBtn.Activated:Connect(function()
+	godModeEnabled = not godModeEnabled
+	refreshGodModeVisual()
+	bindGodModeWatcher()
 end)
 
 noclipBtn.Activated:Connect(function()
@@ -563,6 +614,9 @@ RunService.Stepped:Connect(function()
 	if noclipEnabled or flyEnabled then
 		pcall(applyNoclip)
 	end
+	if godModeEnabled then
+		enforceGodMode()
+	end
 end)
 
 RunService.RenderStepped:Connect(function(dt)
@@ -580,6 +634,10 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if brandLbl.Text ~= SCRIPT_BRAND then
 		brandLbl.Text = SCRIPT_BRAND
+	end
+
+	if godModeEnabled then
+		enforceGodMode()
 	end
 
 	local char = player.Character
@@ -632,11 +690,15 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(newChar)
 	stopFlight()
 	noclipEnabled = false
 	refreshNoclipState()
 	restoreCollisions()
+	if godModeEnabled then
+		newChar:WaitForChild("Humanoid", 5)
+		bindGodModeWatcher()
+	end
 end)
 
 -- تشغيل لوحة التحميل ثم إظهار القائمة الرئيسية
