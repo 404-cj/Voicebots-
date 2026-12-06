@@ -18,10 +18,12 @@ local moveModeEnabled = true
 -- حالات التثبيت الثلاث:
 -- 0 = غير مثبت
 -- 1 = مكان محفوظ (تقدر تروح بعيد بحرية)
--- 2 = تثبيت صامل (يرجعك للمكان ويثبتك لو بعدت أو متّ)
+-- 2 = تثبيت صامل (يرجعك للمكان ويثبتك لو بعدت أو متّ بدون قلتش في السماء)
 local pinState = 0
 local pinnedCFrame = nil
 local maxPinDistance = 15
+local lastPinSnapTime = 0
+local pinSnapCooldown = 0.35
 
 local flySpeed = 75
 local minSpeed = 10
@@ -368,16 +370,72 @@ local function refreshPinVisual()
 	end
 end
 
+local function clearFlightMovers()
+	if bv then
+		pcall(function() bv:Destroy() end)
+		bv = nil
+	end
+	if bg then
+		pcall(function() bg:Destroy() end)
+		bg = nil
+	end
+end
+
+local function stopFlight()
+	flyEnabled = false
+	verticalDir = 0
+	autoForwardDir = 0
+	refreshVerticalVisual()
+	refreshForwardBackwardVisual()
+	flyToggleBtn.Text = "الطيران"
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+	setObjActive(flyToggleBtn, false)
+
+	clearFlightMovers()
+
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if hum then
+		pcall(function()
+			hum.PlatformStand = false
+			hum.AutoRotate = true
+			hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+	if root then
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+
+	if not noclipEnabled then
+		restoreCollisions()
+	end
+end
+
 local function teleportToCFrame(root, targetCF)
 	if not root or not root.Parent or not targetCF then return end
+	local now = os.clock()
+	if (now - lastPinSnapTime) < pinSnapCooldown then return end
+	lastPinSnapTime = now
+
+	-- إيقاف الطيران التلقائي وتصفير أي سرعة حتى لا يقلتش في السماء
+	verticalDir = 0
+	autoForwardDir = 0
+	refreshVerticalVisual()
+	refreshForwardBackwardVisual()
+	if bv then
+		pcall(function() bv.Velocity = Vector3.zero end)
+	end
+
 	pcall(function()
 		root.Anchored = false
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 		root.CFrame = targetCF
-		if bv then
-			bv.Velocity = Vector3.zero
-		end
 		if bg then
 			local cam = workspace.CurrentCamera
 			local lookDir = cam and (cam.CFrame.LookVector * Vector3.new(1, 0, 1)) or Vector3.new(0, 0, -1)
@@ -400,6 +458,7 @@ local function togglePinLocation()
 		pinState = 2
 		refreshPinVisual()
 		if pinnedCFrame then
+			lastPinSnapTime = 0
 			teleportToCFrame(root, pinnedCFrame)
 		end
 	else
@@ -490,17 +549,6 @@ local function refreshNoclipState()
 	end
 end
 
-local function clearFlightMovers()
-	if bv then
-		pcall(function() bv:Destroy() end)
-		bv = nil
-	end
-	if bg then
-		pcall(function() bg:Destroy() end)
-		bg = nil
-	end
-end
-
 local function ensureFlightMovers(root)
 	if not root or not root.Parent then return end
 	if not bv or not bv.Parent or bv.Parent ~= root then
@@ -530,41 +578,6 @@ local function ensureFlightMovers(root)
 			return obj
 		end)
 		bg = ok and created or nil
-	end
-end
-
-local function stopFlight()
-	flyEnabled = false
-	verticalDir = 0
-	autoForwardDir = 0
-	refreshVerticalVisual()
-	refreshForwardBackwardVisual()
-	flyToggleBtn.Text = "الطيران"
-	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-	setObjActive(flyToggleBtn, false)
-
-	clearFlightMovers()
-
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if hum then
-		pcall(function()
-			hum.PlatformStand = false
-			hum.AutoRotate = true
-			hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
-			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end)
-	end
-	if root then
-		pcall(function()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end)
-	end
-
-	if not noclipEnabled then
-		restoreCollisions()
 	end
 end
 
@@ -837,6 +850,7 @@ player.CharacterAdded:Connect(function(newChar)
 		end
 		if pinState == 2 and pinnedCFrame and root then
 			task.wait(0.15)
+			lastPinSnapTime = 0
 			teleportToCFrame(root, pinnedCFrame)
 		end
 	end)
@@ -854,4 +868,3 @@ task.spawn(function()
 	loadingFrame:Destroy()
 	panel.Visible = true
 end)
- 
