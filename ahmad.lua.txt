@@ -26,6 +26,7 @@ local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 local healthConn
+local spawnCFrame = nil
 
 local PANEL_W = 300
 local PANEL_H = 108
@@ -201,12 +202,13 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	return lbl
 end
 
--- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، اختراق الجدران، وعدم الموت
-local closeBtn = makeGridButton(panel, "×", 0, 0, 26, ROW_H, 13, Enum.Font.GothamBlack, 0.05)
-local hideLeftBtn = makeGridButton(panel, "‹", 26, 0, 26, ROW_H, 14, Enum.Font.GothamBlack, 0.12)
-local moveBtn = makeGridButton(panel, "تحريك قائمة", 52, 0, 84, ROW_H, 9, Enum.Font.GothamBlack, 0.22)
-local noclipBtn = makeGridButton(panel, "اختراق الجدران", 136, 0, 88, ROW_H, 9, Enum.Font.GothamBlack, 0.30)
-local godBtn = makeGridButton(panel, "عدم الموت", 224, 0, 76, ROW_H, 9, Enum.Font.GothamBlack, 0.38)
+-- الصف الأول: إغلاق، انزلاق لليسار، تحريك قائمة، اختراق الجدران، عدم الموت، ورسبون
+local closeBtn = makeGridButton(panel, "×", 0, 0, 24, ROW_H, 13, Enum.Font.GothamBlack, 0.04)
+local hideLeftBtn = makeGridButton(panel, "‹", 24, 0, 24, ROW_H, 14, Enum.Font.GothamBlack, 0.10)
+local moveBtn = makeGridButton(panel, "تحريك قائمة", 48, 0, 74, ROW_H, 8, Enum.Font.GothamBlack, 0.18)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 122, 0, 78, ROW_H, 8, Enum.Font.GothamBlack, 0.26)
+local godBtn = makeGridButton(panel, "عدم الموت", 200, 0, 56, ROW_H, 8, Enum.Font.GothamBlack, 0.34)
+local respawnBtn = makeGridButton(panel, "رسبون", 256, 0, 44, ROW_H, 8, Enum.Font.GothamBlack, 0.40)
 
 -- الصف الثاني: رفع، قدام، زيادة سرعة (+)، وحقوق أحمد مطور
 local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
@@ -341,6 +343,14 @@ local function refreshForwardBackwardVisual()
 	backwardBtn.BackgroundColor3 = autoForwardDir == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
 end
 
+local function captureSpawnLocation()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root then
+		spawnCFrame = root.CFrame
+	end
+end
+
 local function enforceGodMode()
 	if not godModeEnabled then return end
 	local char = player.Character
@@ -351,6 +361,11 @@ local function enforceGodMode()
 				hum.MaxHealth = 100
 			end
 			if hum.Health < hum.MaxHealth then
+				hum.Health = hum.MaxHealth
+			end
+			hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+			if hum:GetState() == Enum.HumanoidStateType.Dead then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 				hum.Health = hum.MaxHealth
 			end
 		end)
@@ -377,7 +392,7 @@ end
 
 local function refreshGodModeVisual()
 	setObjActive(godBtn, godModeEnabled)
-	godBtn.Text = godModeEnabled and "عدم الموت: ON" or "عدم الموت"
+	godBtn.Text = godModeEnabled and "حماية: ON" or "عدم الموت"
 	godBtn.BackgroundColor3 = godModeEnabled and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
 end
 
@@ -417,6 +432,26 @@ local function refreshNoclipState()
 	end
 end
 
+local function ensureFlightMovers(root)
+	if not root or not root.Parent then return end
+	if not bv or not bv.Parent or bv.Parent ~= root then
+		if bv then pcall(function() bv:Destroy() end) end
+		bv = Instance.new("BodyVelocity")
+		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+		bv.Velocity = Vector3.zero
+		bv.Parent = root
+	end
+	if not bg or not bg.Parent or bg.Parent ~= root then
+		if bg then pcall(function() bg:Destroy() end) end
+		bg = Instance.new("BodyGyro")
+		bg.MaxTorque = Vector3.new(4000, 99999, 4000)
+		bg.P = 2000
+		bg.D = 220
+		bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
+		bg.Parent = root
+	end
+end
+
 local function stopFlight()
 	flyEnabled = false
 	verticalDir = 0
@@ -427,8 +462,8 @@ local function stopFlight()
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 	setObjActive(flyToggleBtn, false)
 
-	if bv then bv:Destroy() bv = nil end
-	if bg then bg:Destroy() bg = nil end
+	if bv then pcall(function() bv:Destroy() end) bv = nil end
+	if bg then pcall(function() bg:Destroy() end) bg = nil end
 
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -457,7 +492,9 @@ local function startFlight()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root then return end
 
-	stopFlight()
+	if bv then pcall(function() bv:Destroy() end) bv = nil end
+	if bg then pcall(function() bg:Destroy() end) bg = nil end
+
 	flyEnabled = true
 	verticalDir = 0
 	autoForwardDir = 0
@@ -478,18 +515,34 @@ local function startFlight()
 
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
+	ensureFlightMovers(root)
+end
 
-	bv = Instance.new("BodyVelocity")
-	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-	bv.Velocity = Vector3.zero
-	bv.Parent = root
+local function teleportToRespawn()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not root then return end
 
-	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(4000, 99999, 4000)
-	bg.P = 2000
-	bg.D = 220
-	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
-	bg.Parent = root
+	local targetCF = spawnCFrame
+	if not targetCF then
+		local spawnLoc = workspace:FindFirstChildOfClass("SpawnLocation")
+		if spawnLoc then
+			targetCF = spawnLoc.CFrame + Vector3.new(0, 3.5, 0)
+		end
+	end
+
+	if targetCF then
+		pcall(function()
+			hum.Health = hum.MaxHealth > 0 and hum.MaxHealth or 100
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = targetCF
+			if bg then
+				bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
+			end
+		end)
+	end
 end
 
 local function setSlideLeftState(hidden)
@@ -540,6 +593,10 @@ godBtn.Activated:Connect(function()
 	godModeEnabled = not godModeEnabled
 	refreshGodModeVisual()
 	bindGodModeWatcher()
+end)
+
+respawnBtn.Activated:Connect(function()
+	teleportToRespawn()
 end)
 
 noclipBtn.Activated:Connect(function()
@@ -641,7 +698,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
 
-	if flyEnabled and bv and bg then
+	if flyEnabled then
+		ensureFlightMovers(root)
 		hum.PlatformStand = false
 		hum.AutoRotate = true
 		if hum:GetState() == Enum.HumanoidStateType.Swimming then
@@ -677,12 +735,16 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
-		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
+		if bv then
+			bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
+		end
 
 		local flatDir = Vector3.new(dir.X, 0, dir.Z)
 		local faceVec = flatDir.Magnitude > 0.05 and flatDir.Unit or flatLook
 		local targetCFrame = CFrame.lookAt(root.Position, root.Position + faceVec)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
+		if bg then
+			bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
+		end
 	end
 end)
 
@@ -691,14 +753,22 @@ player.CharacterAdded:Connect(function(newChar)
 	noclipEnabled = false
 	refreshNoclipState()
 	restoreCollisions()
-	if godModeEnabled then
+	task.spawn(function()
+		local hrp = newChar:WaitForChild("HumanoidRootPart", 5)
+		if hrp then
+			spawnCFrame = hrp.CFrame
+		end
 		newChar:WaitForChild("Humanoid", 5)
-		bindGodModeWatcher()
-	end
+		if godModeEnabled then
+			bindGodModeWatcher()
+		end
+	end)
 end)
 
--- تشغيل لوحة التحميل ثم إظهار القائمة الرئيسية
 task.spawn(function()
+	if player.Character then
+		captureSpawnLocation()
+	end
 	local fillTween = TweenService:Create(
 		barFill,
 		TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
