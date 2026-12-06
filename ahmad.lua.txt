@@ -18,8 +18,8 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalDir = 0 -- 1 صعود مستمر، -1 نزول مستمر، 0 متوقف
-local autoForwardDir = 0 -- 1 قدام مستمر، -1 وراء مستمر، 0 متوقف
+local verticalDir = 0
+local autoForwardDir = 0
 
 local savedCanCollide = {}
 local rainbowGradients = {}
@@ -27,8 +27,8 @@ local rainbowTexts = {}
 local bv, bg
 local healthConn
 
-local PANEL_W = 286
-local PANEL_H = 104
+local PANEL_W = 296
+local PANEL_H = 108
 local ROW_H = PANEL_H / 3
 local CORNER_RAD = 9
 
@@ -205,14 +205,14 @@ end
 local closeBtn = makeGridButton(panel, "×", 0, 0, 26, ROW_H, 13, Enum.Font.GothamBlack, 0.05)
 local hideLeftBtn = makeGridButton(panel, "‹", 26, 0, 26, ROW_H, 14, Enum.Font.GothamBlack, 0.12)
 local moveBtn = makeGridButton(panel, "تحريك قائمة", 52, 0, 82, ROW_H, 8, Enum.Font.GothamBlack, 0.22)
-local noclipBtn = makeGridButton(panel, "اختراق الجدران", 134, 0, 86, ROW_H, 8, Enum.Font.GothamBlack, 0.30)
-local godBtn = makeGridButton(panel, "عدم الموت", 220, 0, 66, ROW_H, 8, Enum.Font.GothamBlack, 0.38)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 134, 0, 88, ROW_H, 8, Enum.Font.GothamBlack, 0.30)
+local godBtn = makeGridButton(panel, "عدم الموت", 222, 0, 74, ROW_H, 8, Enum.Font.GothamBlack, 0.38)
 
 -- الصف الثاني: رفع، قدام، زيادة سرعة (+)، وحقوق أحمد مطور
 local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.44)
 local forwardBtn = makeGridButton(panel, "قدام", 38, ROW_H, 40, ROW_H, 10, Enum.Font.GothamBlack, 0.52)
 local plusBtn = makeGridButton(panel, "+", 78, ROW_H, 34, ROW_H, 14, Enum.Font.GothamBlack, 0.60)
-local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 112, ROW_H, 174, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
+local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 112, ROW_H, 184, ROW_H, 10, Enum.Font.GothamBlack, 0.68)
 
 -- الصف الثالث: نزول، وراء، تقليل سرعة (-)، خانة الرقم المباشرة، وزر الطيران
 local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 38, ROW_H, 10, Enum.Font.GothamBlack, 0.75)
@@ -221,7 +221,7 @@ local minusBtn = makeGridButton(panel, "-", 78, ROW_H * 2, 34, ROW_H, 14, Enum.F
 
 local speedNumBox = Instance.new("TextBox")
 speedNumBox.Position = UDim2.new(0, 112, 0, ROW_H * 2)
-speedNumBox.Size = UDim2.new(0, 52, 0, ROW_H)
+speedNumBox.Size = UDim2.new(0, 54, 0, ROW_H)
 speedNumBox.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 speedNumBox.BackgroundTransparency = 0
 speedNumBox.BorderSizePixel = 0
@@ -240,7 +240,7 @@ table.insert(rainbowTexts, {
 	active = false
 })
 
-local flyToggleBtn = makeGridButton(panel, "الطيران", 164, ROW_H * 2, 122, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
+local flyToggleBtn = makeGridButton(panel, "الطيران", 166, ROW_H * 2, 130, ROW_H, 10, Enum.Font.GothamBlack, 0.98)
 
 -- زر صغير طافٍ لليسار لإرجاع السكربت بعد الانزلاق
 local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * Camera.ViewportSize.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
@@ -566,7 +566,6 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
--- رفع تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 upBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
@@ -575,7 +574,6 @@ upBtn.Activated:Connect(function()
 	refreshVerticalVisual()
 end)
 
--- نزول تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 downBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
@@ -584,7 +582,6 @@ downBtn.Activated:Connect(function()
 	refreshVerticalVisual()
 end)
 
--- قدام تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 forwardBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
@@ -593,7 +590,6 @@ forwardBtn.Activated:Connect(function()
 	refreshForwardBackwardVisual()
 end)
 
--- وراء تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 backwardBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
