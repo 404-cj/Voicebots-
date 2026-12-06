@@ -12,18 +12,19 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local minimized = false
+local moveModeEnabled = true
 local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalMode = 0 -- 1 للرفع، -1 للنزول، 0 متوقف
+local verticalDir = 0 -- 1 للأعلى، -1 للأسفل، 0 ثابت
 
 local savedCanCollide = {}
 local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 278
+local PANEL_W = 282
 local PANEL_H = 114
 local ROW_H = PANEL_H / 3
 
@@ -150,46 +151,6 @@ panel.Visible = false
 panel.Parent = gui
 styleRainbowBorder(panel, 2.3, 8, 0)
 
--- تحريك مباشر وسلس للقائمة لأي مكان (لمس + ماوس)
-local dragging = false
-local activeDragInput = nil
-local dragStart = Vector2.zero
-local startPos = UDim2.new()
-
-local function hookDrag(target)
-	target.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			activeDragInput = input
-			dragStart = Vector2.new(input.Position.X, input.Position.Y)
-			startPos = panel.Position
-		end
-	end)
-end
-
-hookDrag(panel)
-
-UserInputService.InputChanged:Connect(function(input)
-	if dragging and input == activeDragInput then
-		local now = Vector2.new(input.Position.X, input.Position.Y)
-		local delta = now - dragStart
-		local vp = Camera.ViewportSize
-		local maxX = math.max(0, vp.X - panel.AbsoluteSize.X)
-		local maxY = math.max(0, vp.Y - panel.AbsoluteSize.Y)
-
-		local nx = math.clamp(startPos.X.Offset + delta.X, 0, maxX)
-		local ny = math.clamp(startPos.Y.Offset + delta.Y, 0, maxY)
-		panel.Position = UDim2.new(0, nx, 0, ny)
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input == activeDragInput then
-		dragging = false
-		activeDragInput = nil
-	end
-end)
-
 local function makeBlackRainbowButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
@@ -233,23 +194,23 @@ local function makeBlackRainbowLabel(parent, text, x, y, w, h, fontSize, fontEnu
 	return lbl
 end
 
--- الصف الأول: إغلاق، تصغير، واختراق الجدران
-local closeBtn = makeBlackRainbowButton(panel, "×", 0, 0, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.08)
-local minBtn = makeBlackRainbowButton(panel, "—", 44, 0, 46, ROW_H, 15, Enum.Font.GothamBold, 0.18)
-local noclipBtn = makeBlackRainbowButton(panel, "اختراق الجدران", 90, 0, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.28)
+-- الصف الأول: إغلاق، تصغير، زر تغيير المكان، واختراق الجدران
+local closeBtn = makeBlackRainbowButton(panel, "×", 0, 0, 40, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
+local minBtn = makeBlackRainbowButton(panel, "—", 40, 0, 42, ROW_H, 14, Enum.Font.GothamBold, 0.16)
+local moveBtn = makeBlackRainbowButton(panel, "نقل", 82, 0, 56, ROW_H, 11, Enum.Font.GothamBlack, 0.24)
+local noclipBtn = makeBlackRainbowButton(panel, "اختراق الجدران", 138, 0, 144, ROW_H, 11, Enum.Font.GothamBlack, 0.34)
 
 -- الصف الثاني: رفع، زيادة سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeBlackRainbowButton(panel, "رفع", 0, ROW_H, 44, ROW_H, 11, Enum.Font.GothamBlack, 0.38)
-local plusBtn = makeBlackRainbowButton(panel, "+", 44, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.48)
-local brandLbl = makeBlackRainbowLabel(panel, SCRIPT_BRAND, 90, ROW_H, 188, ROW_H, 12, Enum.Font.GothamBlack, 0.58)
-hookDrag(brandLbl)
+local upBtn = makeBlackRainbowButton(panel, "رفع", 0, ROW_H, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.44)
+local plusBtn = makeBlackRainbowButton(panel, "+", 42, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.54)
+local brandLbl = makeBlackRainbowLabel(panel, SCRIPT_BRAND, 88, ROW_H, 194, ROW_H, 12, Enum.Font.GothamBlack, 0.64)
 
 -- الصف الثالث: نزول، تقليل سرعة (—)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
-local downBtn = makeBlackRainbowButton(panel, "نزول", 0, ROW_H * 2, 44, ROW_H, 11, Enum.Font.GothamBlack, 0.68)
-local minusBtn = makeBlackRainbowButton(panel, "—", 44, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.78)
+local downBtn = makeBlackRainbowButton(panel, "نزول", 0, ROW_H * 2, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.72)
+local minusBtn = makeBlackRainbowButton(panel, "—", 42, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.80)
 
 local speedNumBox = Instance.new("TextBox")
-speedNumBox.Position = UDim2.new(0, 90, 0, ROW_H * 2)
+speedNumBox.Position = UDim2.new(0, 88, 0, ROW_H * 2)
 speedNumBox.Size = UDim2.new(0, 62, 0, ROW_H)
 speedNumBox.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 speedNumBox.BackgroundTransparency = 0
@@ -269,7 +230,74 @@ table.insert(rainbowTexts, {
 	active = false
 })
 
-local flyToggleBtn = makeBlackRainbowButton(panel, "الطيران", 152, ROW_H * 2, 126, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
+local flyToggleBtn = makeBlackRainbowButton(panel, "الطيران", 150, ROW_H * 2, 132, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
+
+-- تحريك مخصص عبر زر "نقل" أو سحب خلفية اللوحة فقط
+local dragging = false
+local activeDragInput = nil
+local dragStart = Vector2.zero
+local startPos = UDim2.new()
+
+local function setObjActive(targetObj, state)
+	for _, entry in ipairs(rainbowTexts) do
+		if entry.obj == targetObj then
+			entry.active = state
+			break
+		end
+	end
+end
+
+local function refreshMoveButtonVisual()
+	setObjActive(moveBtn, moveModeEnabled)
+	moveBtn.Text = moveModeEnabled and "نقل: ON" or "نقل"
+	moveBtn.BackgroundColor3 = moveModeEnabled and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+end
+
+refreshMoveButtonVisual()
+
+local function beginPanelDrag(input)
+	if not moveModeEnabled then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		activeDragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startPos = panel.Position
+	end
+end
+
+panel.InputBegan:Connect(function(input)
+	beginPanelDrag(input)
+end)
+
+moveBtn.InputBegan:Connect(function(input)
+	beginPanelDrag(input)
+end)
+
+moveBtn.Activated:Connect(function()
+	moveModeEnabled = not moveModeEnabled
+	refreshMoveButtonVisual()
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input == activeDragInput then
+		local now = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = now - dragStart
+		local vp = Camera.ViewportSize
+		local maxX = math.max(0, vp.X - panel.AbsoluteSize.X)
+		local maxY = math.max(0, vp.Y - panel.AbsoluteSize.Y)
+
+		local nx = math.clamp(startPos.X.Offset + delta.X, 0, maxX)
+		local ny = math.clamp(startPos.Y.Offset + delta.Y, 0, maxY)
+		panel.Position = UDim2.new(0, nx, 0, ny)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input == activeDragInput then
+		dragging = false
+		activeDragInput = nil
+	end
+end)
 
 local function syncSpeedText()
 	speedNumBox.Text = tostring(flySpeed)
@@ -284,20 +312,13 @@ local function setSpeedFromText(rawText)
 	syncSpeedText()
 end
 
-local function setObjActive(targetObj, state)
-	for _, entry in ipairs(rainbowTexts) do
-		if entry.obj == targetObj then
-			entry.active = state
-			break
-		end
-	end
-end
-
-local function refreshVerticalButtons()
-	setObjActive(upBtn, verticalMode == 1)
-	setObjActive(downBtn, verticalMode == -1)
-	upBtn.BackgroundColor3 = verticalMode == 1 and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(10, 10, 12)
-	downBtn.BackgroundColor3 = verticalMode == -1 and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(10, 10, 12)
+local function refreshVerticalVisual()
+	setObjActive(upBtn, verticalDir == 1)
+	setObjActive(downBtn, verticalDir == -1)
+	upBtn.Text = verticalDir == 1 and "رفع+" or "رفع"
+	downBtn.Text = verticalDir == -1 and "نزول+" or "نزول"
+	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
 end
 
 local function restoreCollisions()
@@ -338,8 +359,8 @@ end
 
 local function stopFlight()
 	flyEnabled = false
-	verticalMode = 0
-	refreshVerticalButtons()
+	verticalDir = 0
+	refreshVerticalVisual()
 	flyToggleBtn.Text = "الطيران"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 	setObjActive(flyToggleBtn, false)
@@ -387,9 +408,9 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(4000, 0, 4000)
-	bg.P = 1800
-	bg.D = 200
+	bg.MaxTorque = Vector3.new(3000, 0, 3000)
+	bg.P = 1600
+	bg.D = 180
 	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
@@ -404,6 +425,7 @@ end)
 minBtn.Activated:Connect(function()
 	minimized = not minimized
 	local showAll = not minimized
+	moveBtn.Visible = showAll
 	noclipBtn.Visible = showAll
 	upBtn.Visible = showAll
 	plusBtn.Visible = showAll
@@ -415,7 +437,7 @@ minBtn.Activated:Connect(function()
 
 	if minimized then
 		minBtn.Text = "+"
-		panel.Size = UDim2.new(0, 90, 0, ROW_H)
+		panel.Size = UDim2.new(0, 82, 0, ROW_H)
 	else
 		minBtn.Text = "—"
 		panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -446,43 +468,22 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
--- زر رفع: يفعّل أو يوقف الصعود للأعلى بوضوح بدون تعليق
+-- زر رفع: يرفع للأعلى بوضوح (الضغط مرة ثانية يثبت الارتفاع ولا ينزل)
 upBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
 	end
-	verticalMode = (verticalMode == 1) and 0 or 1
-	refreshVerticalButtons()
+	verticalDir = (verticalDir == 1) and 0 or 1
+	refreshVerticalVisual()
 end)
 
--- زر نزول: يفعّل أو يوقف الهبوط للأسفل بوضوح بدون تعليق
+-- زر نزول: ينزل للأسفل بوضوح (الضغط مرة ثانية يثبت الارتفاع)
 downBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
 	end
-	verticalMode = (verticalMode == -1) and 0 or -1
-	refreshVerticalButtons()
-end)
-
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or not flyEnabled then return end
-	if input.KeyCode == Enum.KeyCode.E then
-		verticalMode = 1
-		refreshVerticalButtons()
-	elseif input.KeyCode == Enum.KeyCode.Q then
-		verticalMode = -1
-		refreshVerticalButtons()
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.E and verticalMode == 1 then
-		verticalMode = 0
-		refreshVerticalButtons()
-	elseif input.KeyCode == Enum.KeyCode.Q and verticalMode == -1 then
-		verticalMode = 0
-		refreshVerticalButtons()
-	end
+	verticalDir = (verticalDir == -1) and 0 or -1
+	refreshVerticalVisual()
 end)
 
 flyToggleBtn.Activated:Connect(function()
@@ -537,8 +538,8 @@ RunService.RenderStepped:Connect(function(dt)
 		local rightAmt = move:Dot(flatRight)
 
 		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
-		if verticalMode ~= 0 then
-			dir = dir + Vector3.new(0, verticalMode * 0.95, 0)
+		if verticalDir ~= 0 then
+			dir = dir + Vector3.new(0, verticalDir * 1.0, 0)
 		end
 
 		local targetVel = Vector3.zero
