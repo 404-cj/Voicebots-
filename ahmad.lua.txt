@@ -17,15 +17,15 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalHold = 0
+local verticalDir = 0
 
 local savedCanCollide = {}
 local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 296
-local PANEL_H = 114
+local PANEL_W = 292
+local PANEL_H = 108
 local ROW_H = PANEL_H / 3
 
 pcall(function()
@@ -56,7 +56,7 @@ local function makeRainbowSequence(phase)
 	for i = 0, stops do
 		local t = i / stops
 		local hue = (t + phase) % 1
-		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.9, 1)))
+		table.insert(points, ColorSequenceKeypoint.new(t, Color3.fromHSV(hue, 0.92, 1)))
 	end
 	return ColorSequence.new(points)
 end
@@ -73,12 +73,12 @@ local function attachRainbowGradient(obj, offset)
 	return grad
 end
 
-local function styleRainbowBorder(obj, thickness, radius, offset)
+local function styleRainbowCell(obj, thickness, radius, offset)
 	if radius then
 		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
 	end
 	local s = Instance.new("UIStroke")
-	s.Thickness = thickness or 1.7
+	s.Thickness = thickness or 1.6
 	s.Transparency = 0
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
@@ -95,7 +95,7 @@ loadingFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 loadingFrame.BackgroundTransparency = 0
 loadingFrame.BorderSizePixel = 0
 loadingFrame.Parent = gui
-styleRainbowBorder(loadingFrame, 2.2, 9, 0.1)
+styleRainbowCell(loadingFrame, 2.2, 8, 0.1)
 
 local loadTitle = Instance.new("TextLabel")
 loadTitle.Size = UDim2.new(1, -14, 0, 26)
@@ -138,7 +138,7 @@ barFill.Parent = barBg
 Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 attachRainbowGradient(barFill, 0.75)
 
--- القائمة الرئيسية السوداء بالكامل
+-- القائمة الرئيسية السوداء بالكامل بنظام شبكة متلاصقة
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -149,13 +149,13 @@ panel.BorderSizePixel = 0
 panel.Active = true
 panel.Visible = false
 panel.Parent = gui
-styleRainbowBorder(panel, 2.3, 8, 0)
+styleRainbowCell(panel, 2.2, 4, 0)
 
-local function makeBlackRainbowButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+local function makeGridButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local btn = Instance.new("TextButton")
 	btn.Position = UDim2.new(0, x, 0, y)
 	btn.Size = UDim2.new(0, w, 0, h)
-	btn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+	btn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 	btn.BackgroundTransparency = 0
 	btn.BorderSizePixel = 0
 	btn.Text = text
@@ -164,7 +164,7 @@ local function makeBlackRainbowButton(parent, text, x, y, w, h, fontSize, fontEn
 	btn.Font = fontEnum or Enum.Font.GothamBlack
 	btn.TextTruncate = Enum.TextTruncate.AtEnd
 	btn.Parent = parent
-	styleRainbowBorder(btn, 1.6, 5, offset)
+	styleRainbowCell(btn, 1.5, 2, offset)
 	table.insert(rainbowTexts, {
 		obj = btn,
 		offset = offset or 0,
@@ -173,11 +173,11 @@ local function makeBlackRainbowButton(parent, text, x, y, w, h, fontSize, fontEn
 	return btn
 end
 
-local function makeBlackRainbowLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset)
+local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local lbl = Instance.new("TextLabel")
 	lbl.Position = UDim2.new(0, x, 0, y)
 	lbl.Size = UDim2.new(0, w, 0, h)
-	lbl.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+	lbl.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 	lbl.BackgroundTransparency = 0
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
@@ -186,7 +186,7 @@ local function makeBlackRainbowLabel(parent, text, x, y, w, h, fontSize, fontEnu
 	lbl.Font = fontEnum or Enum.Font.GothamBlack
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-	styleRainbowBorder(lbl, 1.6, 5, offset)
+	styleRainbowCell(lbl, 1.5, 2, offset)
 	table.insert(rainbowTexts, {
 		obj = lbl,
 		offset = offset or 0,
@@ -196,24 +196,24 @@ local function makeBlackRainbowLabel(parent, text, x, y, w, h, fontSize, fontEnu
 end
 
 -- الصف الأول: إغلاق، تصغير، تحريك قائمة، واختراق الجدران
-local closeBtn = makeBlackRainbowButton(panel, "×", 0, 0, 38, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
-local minBtn = makeBlackRainbowButton(panel, "—", 38, 0, 38, ROW_H, 14, Enum.Font.GothamBold, 0.16)
-local moveBtn = makeBlackRainbowButton(panel, "تحريك قائمة", 76, 0, 92, ROW_H, 10, Enum.Font.GothamBlack, 0.24)
-local noclipBtn = makeBlackRainbowButton(panel, "اختراق الجدران", 168, 0, 128, ROW_H, 10, Enum.Font.GothamBlack, 0.34)
+local closeBtn = makeGridButton(panel, "×", 0, 0, 38, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
+local minBtn = makeGridButton(panel, "—", 38, 0, 38, ROW_H, 14, Enum.Font.GothamBold, 0.16)
+local moveBtn = makeGridButton(panel, "تحريك قائمة", 76, 0, 94, ROW_H, 10, Enum.Font.GothamBlack, 0.25)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 170, 0, 122, ROW_H, 10, Enum.Font.GothamBlack, 0.35)
 
 -- الصف الثاني: رفع، زيادة سرعة (+)، وحقوق أحمد مطور
-local upBtn = makeBlackRainbowButton(panel, "رفع", 0, ROW_H, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.44)
-local plusBtn = makeBlackRainbowButton(panel, "+", 42, ROW_H, 46, ROW_H, 16, Enum.Font.GothamBlack, 0.54)
-local brandLbl = makeBlackRainbowLabel(panel, SCRIPT_BRAND, 88, ROW_H, 208, ROW_H, 12, Enum.Font.GothamBlack, 0.64)
+local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.45)
+local plusBtn = makeGridButton(panel, "+", 42, ROW_H, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.55)
+local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 86, ROW_H, 206, ROW_H, 12, Enum.Font.GothamBlack, 0.65)
 
--- الصف الثالث: نزول، تقليل سرعة (—)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
-local downBtn = makeBlackRainbowButton(panel, "نزول", 0, ROW_H * 2, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.72)
-local minusBtn = makeBlackRainbowButton(panel, "—", 42, ROW_H * 2, 46, ROW_H, 15, Enum.Font.GothamBold, 0.80)
+-- الصف الثالث: نزول، تقليل سرعة (-)، تحديد رقم السرعة من الرقم نفسه، وزر الطيران
+local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.73)
+local minusBtn = makeGridButton(panel, "-", 42, ROW_H * 2, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.81)
 
 local speedNumBox = Instance.new("TextBox")
-speedNumBox.Position = UDim2.new(0, 88, 0, ROW_H * 2)
-speedNumBox.Size = UDim2.new(0, 64, 0, ROW_H)
-speedNumBox.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+speedNumBox.Position = UDim2.new(0, 86, 0, ROW_H * 2)
+speedNumBox.Size = UDim2.new(0, 62, 0, ROW_H)
+speedNumBox.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 speedNumBox.BackgroundTransparency = 0
 speedNumBox.BorderSizePixel = 0
 speedNumBox.ClearTextOnFocus = true
@@ -224,14 +224,14 @@ speedNumBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 speedNumBox.TextSize = 13
 speedNumBox.Font = Enum.Font.GothamBlack
 speedNumBox.Parent = panel
-styleRainbowBorder(speedNumBox, 1.6, 5, 0.88)
+styleRainbowCell(speedNumBox, 1.5, 2, 0.88)
 table.insert(rainbowTexts, {
 	obj = speedNumBox,
 	offset = 0.88,
 	active = false
 })
 
-local flyToggleBtn = makeBlackRainbowButton(panel, "الطيران", 152, ROW_H * 2, 144, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
+local flyToggleBtn = makeGridButton(panel, "الطيران", 148, ROW_H * 2, 144, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
 
 -- سحب مباشر للقائمة لأي مكان (لمس + ماوس)
 local dragging = false
@@ -251,7 +251,7 @@ end
 local function refreshMoveButtonVisual()
 	setObjActive(moveBtn, moveModeEnabled)
 	moveBtn.Text = moveModeEnabled and "تحريك قائمة: ON" or "تحريك قائمة"
-	moveBtn.BackgroundColor3 = moveModeEnabled and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+	moveBtn.BackgroundColor3 = moveModeEnabled and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
 end
 
 refreshMoveButtonVisual()
@@ -314,10 +314,10 @@ local function setSpeedFromText(rawText)
 end
 
 local function refreshVerticalVisual()
-	setObjActive(upBtn, verticalHold == 1)
-	setObjActive(downBtn, verticalHold == -1)
-	upBtn.BackgroundColor3 = verticalHold == 1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
-	downBtn.BackgroundColor3 = verticalHold == -1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+	setObjActive(upBtn, verticalDir == 1)
+	setObjActive(downBtn, verticalDir == -1)
+	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
+	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
 end
 
 local function restoreCollisions()
@@ -351,17 +351,17 @@ local function refreshNoclipState()
 		setObjActive(noclipBtn, true)
 	else
 		noclipBtn.Text = "اختراق الجدران"
-		noclipBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+		noclipBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 		setObjActive(noclipBtn, false)
 	end
 end
 
 local function stopFlight()
 	flyEnabled = false
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
 	flyToggleBtn.Text = "الطيران"
-	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 	setObjActive(flyToggleBtn, false)
 
 	if bv then bv:Destroy() bv = nil end
@@ -388,7 +388,6 @@ local function stopFlight()
 	end
 end
 
--- تشغيل الطيران بشكل أفقي مستقيم ومرتب بدون تعليق أو رفع يد
 local function startFlight()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -397,18 +396,17 @@ local function startFlight()
 
 	stopFlight()
 	flyEnabled = true
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
 	flyToggleBtn.Text = "طيران: ON"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 	setObjActive(flyToggleBtn, true)
 
+	hum.PlatformStand = false
+	hum.AutoRotate = true
 	pcall(function()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-		hum:ChangeState(Enum.HumanoidStateType.Physics)
 	end)
-	hum.PlatformStand = true
-	hum.AutoRotate = false
 
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
@@ -419,10 +417,10 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-	bg.P = 3000
-	bg.D = 250
-	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1)) * CFrame.Angles(math.rad(-8), 0, 0)
+	bg.MaxTorque = Vector3.new(3500, 0, 3500)
+	bg.P = 1800
+	bg.D = 200
+	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
 
@@ -480,33 +478,56 @@ speedNumBox.FocusLost:Connect(function()
 end)
 
 upBtn.MouseButton1Down:Connect(function()
-	if flyEnabled then
-		verticalHold = 1
-		refreshVerticalVisual()
+	if not flyEnabled then
+		startFlight()
 	end
+	verticalDir = 1
+	refreshVerticalVisual()
 end)
 upBtn.MouseButton1Up:Connect(function()
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
 end)
 upBtn.MouseLeave:Connect(function()
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
 end)
 
 downBtn.MouseButton1Down:Connect(function()
-	if flyEnabled then
-		verticalHold = -1
-		refreshVerticalVisual()
+	if not flyEnabled then
+		startFlight()
 	end
+	verticalDir = -1
+	refreshVerticalVisual()
 end)
 downBtn.MouseButton1Up:Connect(function()
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
 end)
 downBtn.MouseLeave:Connect(function()
-	verticalHold = 0
+	verticalDir = 0
 	refreshVerticalVisual()
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or not flyEnabled then return end
+	if input.KeyCode == Enum.KeyCode.E then
+		verticalDir = 1
+		refreshVerticalVisual()
+	elseif input.KeyCode == Enum.KeyCode.Q then
+		verticalDir = -1
+		refreshVerticalVisual()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E and verticalDir == 1 then
+		verticalDir = 0
+		refreshVerticalVisual()
+	elseif input.KeyCode == Enum.KeyCode.Q and verticalDir == -1 then
+		verticalDir = 0
+		refreshVerticalVisual()
+	end
 end)
 
 flyToggleBtn.Activated:Connect(function()
@@ -532,7 +553,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	for _, entry in ipairs(rainbowTexts) do
 		local hue = (phase + entry.offset) % 1
-		local sat = entry.active and 0.25 or 0.75
+		local sat = entry.active and 0.25 or 0.78
 		entry.obj.TextColor3 = Color3.fromHSV(hue, sat, 1)
 	end
 
@@ -546,8 +567,8 @@ RunService.RenderStepped:Connect(function(dt)
 	if not char or not hum or not root then return end
 
 	if flyEnabled and bv and bg then
-		hum.PlatformStand = true
-		hum.AutoRotate = false
+		hum.PlatformStand = false
+		hum.AutoRotate = true
 
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
@@ -562,8 +583,8 @@ RunService.RenderStepped:Connect(function(dt)
 		local rightAmt = move:Dot(flatRight)
 
 		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
-		if verticalHold ~= 0 then
-			dir = dir + Vector3.new(0, verticalHold * 1.0, 0)
+		if verticalDir ~= 0 then
+			dir = dir + Vector3.new(0, verticalDir * 1.0, 0)
 		end
 
 		local targetVel = Vector3.zero
@@ -574,9 +595,8 @@ RunService.RenderStepped:Connect(function(dt)
 		local safeDt = math.clamp(dt or 0.016, 0.001, 0.05)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
-		local tiltAngle = (dir.Magnitude > 0.05) and math.rad(-14) or math.rad(-4)
-		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook) * CFrame.Angles(tiltAngle, 0, 0)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 14, 0.12, 0.85))
+		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
 	end
 end)
 
