@@ -12,15 +12,21 @@ local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
 local godModeEnabled = false
-local pinLockEnabled = false
 local slideHiddenLeft = false
 local moveModeEnabled = true
+
+-- حالات التثبيت الثلاث:
+-- 0 = غير مثبت (ما فيه نقطة محفوظة)
+-- 1 = نقطة محفوظة فقط (تقدر تتحرك لأي مكان بعيد بدون إرجاع تلقائي)
+-- 2 = تثبيت صامل على النقطة المحفوظة (يرجعك للمكان ويثبتك لو بعدت أو متّ)
+local pinState = 0
+local pinnedCFrame = nil
+local maxPinDistance = 15
 
 local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local maxPinDistance = 35 -- أقصى مسافة مسموحة قبل الإرجاع للمكان المثبت
 
 local verticalDir = 0
 local autoForwardDir = 0
@@ -30,7 +36,6 @@ local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 local healthConn
-local pinnedCFrame = nil
 
 local PANEL_W = 300
 local PANEL_H = 108
@@ -348,14 +353,25 @@ local function refreshForwardBackwardVisual()
 end
 
 local function refreshPinVisual()
-	setObjActive(pinBtn, pinLockEnabled)
-	pinBtn.Text = pinLockEnabled and "مثبت: ON" or "تثبيت مكان"
-	pinBtn.BackgroundColor3 = pinLockEnabled and Color3.fromRGB(20, 20, 28) or Color3.fromRGB(8, 8, 10)
+	if pinState == 0 then
+		setObjActive(pinBtn, false)
+		pinBtn.Text = "تثبيت مكان"
+		pinBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+	elseif pinState == 1 then
+		setObjActive(pinBtn, true)
+		pinBtn.Text = "مكان محفوظ"
+		pinBtn.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
+	else
+		setObjActive(pinBtn, true)
+		pinBtn.Text = "مثبت صامل"
+		pinBtn.BackgroundColor3 = Color3.fromRGB(24, 20, 34)
+	end
 end
 
 local function teleportToCFrame(root, targetCF)
 	if not root or not root.Parent or not targetCF then return end
 	pcall(function()
+		root.Anchored = false
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 		root.CFrame = targetCF
@@ -371,19 +387,26 @@ local function teleportToCFrame(root, targetCF)
 	end)
 end
 
--- ضغطة واحدة: يثبّت مكانك الحالي ولا يرميك لمكان قديم عند إلغاء التثبيت
 local function togglePinLocation()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
-	if not pinLockEnabled then
+	if pinState == 0 then
+		-- 1) حفظ المكان الحالي والسماح بالذهاب لأي مكان بعيد
 		pinnedCFrame = root.CFrame
-		pinLockEnabled = true
+		pinState = 1
 		refreshPinVisual()
+	elseif pinState == 1 then
+		-- 2) إرجاعك للمكان المثبت وتفعيل التثبيت الصامل عليه
+		pinState = 2
+		refreshPinVisual()
+		if pinnedCFrame then
+			teleportToCFrame(root, pinnedCFrame)
+		end
 	else
-		-- إلغاء التثبيت والبقاء في موقعك الحالي بدون الرجوع لمكان قديم
-		pinLockEnabled = false
+		-- 3) إلغاء التثبيت بالكامل
+		pinState = 0
 		pinnedCFrame = nil
 		refreshPinVisual()
 	end
@@ -610,7 +633,7 @@ local function setSlideLeftState(hidden)
 end
 
 closeBtn.Activated:Connect(function()
-	pinLockEnabled = false
+	pinState = 0
 	pinnedCFrame = nil
 	stopFlight()
 	godModeEnabled = false
@@ -737,8 +760,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not char or not hum or not root then return end
 
-	-- الحفاظ على المكان المثبت إذا ابتعد اللاعب أكثر من الحد المسموح
-	if pinLockEnabled and pinnedCFrame then
+	-- التثبيت الصامل: يرجعك للمكان المثبت إذا بعدت أكثر من maxPinDistance
+	if pinState == 2 and pinnedCFrame then
 		local dist = (root.Position - pinnedCFrame.Position).Magnitude
 		if dist > maxPinDistance then
 			teleportToCFrame(root, pinnedCFrame)
@@ -814,7 +837,7 @@ player.CharacterAdded:Connect(function(newChar)
 		if godModeEnabled and hum then
 			bindGodModeWatcher()
 		end
-		if pinLockEnabled and pinnedCFrame and root then
+		if pinState == 2 and pinnedCFrame and root then
 			task.wait(0.15)
 			teleportToCFrame(root, pinnedCFrame)
 		end
