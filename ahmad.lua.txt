@@ -17,7 +17,7 @@ local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalDir = 0 -- 1 للرفع، -1 للنزول، 0 ثابت
+local verticalHold = 0 -- 1 أثناء الضغط على رفع، -1 أثناء الضغط على نزول، 0 عند الترك
 
 local savedCanCollide = {}
 local rainbowGradients = {}
@@ -314,12 +314,10 @@ local function setSpeedFromText(rawText)
 end
 
 local function refreshVerticalVisual()
-	setObjActive(upBtn, verticalDir == 1)
-	setObjActive(downBtn, verticalDir == -1)
-	upBtn.Text = verticalDir == 1 and "رفع+" or "رفع"
-	downBtn.Text = verticalDir == -1 and "نزول+" or "نزول"
-	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
-	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+	setObjActive(upBtn, verticalHold == 1)
+	setObjActive(downBtn, verticalHold == -1)
+	upBtn.BackgroundColor3 = verticalHold == 1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
+	downBtn.BackgroundColor3 = verticalHold == -1 and Color3.fromRGB(22, 22, 30) or Color3.fromRGB(10, 10, 12)
 end
 
 local function restoreCollisions()
@@ -360,7 +358,7 @@ end
 
 local function stopFlight()
 	flyEnabled = false
-	verticalDir = 0
+	verticalHold = 0
 	refreshVerticalVisual()
 	flyToggleBtn.Text = "الطيران"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
@@ -375,6 +373,11 @@ local function stopFlight()
 	if hum then
 		hum.PlatformStand = false
 		hum.AutoRotate = true
+		if hum:GetState() == Enum.HumanoidStateType.Swimming then
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.Freefall)
+			end)
+		end
 	end
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -386,7 +389,6 @@ local function stopFlight()
 	end
 end
 
--- تشغيل الطيران بشكل مستقل ومباشر فوراً بدون انتظار رفع أو نزول
 local function startFlight()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -395,7 +397,7 @@ local function startFlight()
 
 	stopFlight()
 	flyEnabled = true
-	verticalDir = 0
+	verticalHold = 0
 	refreshVerticalVisual()
 	flyToggleBtn.Text = "طيران: ON"
 	flyToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
@@ -403,6 +405,10 @@ local function startFlight()
 
 	hum.PlatformStand = false
 	hum.AutoRotate = true
+	pcall(function()
+		hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	end)
+
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
 
@@ -412,9 +418,9 @@ local function startFlight()
 	bv.Parent = root
 
 	bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(2500, 0, 2500)
-	bg.P = 1500
-	bg.D = 180
+	bg.MaxTorque = Vector3.new(1500, 0, 1500)
+	bg.P = 1200
+	bg.D = 160
 	bg.CFrame = CFrame.lookAt(root.Position, root.Position + Camera.CFrame.LookVector * Vector3.new(1, 0, 1))
 	bg.Parent = root
 end
@@ -472,43 +478,36 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
--- رفع اختياري وقت الحاجة دون أن يكون شرطاً للطيران
-upBtn.Activated:Connect(function()
-	if not flyEnabled then
-		startFlight()
+-- رفع اختياري أثناء الضغط فقط (لا يؤثر على الطيران عند عدم الضغط)
+upBtn.MouseButton1Down:Connect(function()
+	if flyEnabled then
+		verticalHold = 1
+		refreshVerticalVisual()
 	end
-	verticalDir = (verticalDir == 1) and 0 or 1
+end)
+upBtn.MouseButton1Up:Connect(function()
+	verticalHold = 0
+	refreshVerticalVisual()
+end)
+upBtn.MouseLeave:Connect(function()
+	verticalHold = 0
 	refreshVerticalVisual()
 end)
 
--- نزول اختياري وقت الحاجة دون أن يكون شرطاً للطيران
-downBtn.Activated:Connect(function()
-	if not flyEnabled then
-		startFlight()
+-- نزول اختياري أثناء الضغط فقط (لا يؤثر على الطيران عند عدم الضغط)
+downBtn.MouseButton1Down:Connect(function()
+	if flyEnabled then
+		verticalHold = -1
+		refreshVerticalVisual()
 	end
-	verticalDir = (verticalDir == -1) and 0 or -1
+end)
+downBtn.MouseButton1Up:Connect(function()
+	verticalHold = 0
 	refreshVerticalVisual()
 end)
-
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or not flyEnabled then return end
-	if input.KeyCode == Enum.KeyCode.E then
-		verticalDir = 1
-		refreshVerticalVisual()
-	elseif input.KeyCode == Enum.KeyCode.Q then
-		verticalDir = -1
-		refreshVerticalVisual()
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.E and verticalDir == 1 then
-		verticalDir = 0
-		refreshVerticalVisual()
-	elseif input.KeyCode == Enum.KeyCode.Q and verticalDir == -1 then
-		verticalDir = 0
-		refreshVerticalVisual()
-	end
+downBtn.MouseLeave:Connect(function()
+	verticalHold = 0
+	refreshVerticalVisual()
 end)
 
 flyToggleBtn.Activated:Connect(function()
@@ -549,8 +548,8 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if flyEnabled and bv and bg then
 		hum.PlatformStand = false
+		hum.AutoRotate = true
 
-		-- حركة مستقلة ومباشرة حسب اتجاه التحرك والكاميرا الأفقية
 		local move = hum.MoveDirection
 		local look = Camera.CFrame.LookVector
 		local right = Camera.CFrame.RightVector
@@ -564,8 +563,8 @@ RunService.RenderStepped:Connect(function(dt)
 		local rightAmt = move:Dot(flatRight)
 
 		local dir = (flatRight * rightAmt) + (flatLook * forwardAmt)
-		if verticalDir ~= 0 then
-			dir = dir + Vector3.new(0, verticalDir * 1.0, 0)
+		if verticalHold ~= 0 then
+			dir = dir + Vector3.new(0, verticalHold * 1.0, 0)
 		end
 
 		local targetVel = Vector3.zero
@@ -577,7 +576,7 @@ RunService.RenderStepped:Connect(function(dt)
 		bv.Velocity = bv.Velocity:Lerp(targetVel, math.clamp(safeDt * 18, 0.15, 0.9))
 
 		local targetCFrame = CFrame.lookAt(root.Position, root.Position + flatLook)
-		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 12, 0.12, 0.8))
+		bg.CFrame = bg.CFrame:Lerp(targetCFrame, math.clamp(safeDt * 10, 0.1, 0.75))
 	end
 end)
 
