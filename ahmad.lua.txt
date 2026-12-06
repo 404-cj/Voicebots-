@@ -11,22 +11,25 @@ local SCRIPT_CREDIT = "حقوق احمد مطور • ديسكورد: 8ypv"
 local player = Players.LocalPlayer
 local flyEnabled = false
 local noclipEnabled = false
-local minimized = false
+local slideHiddenLeft = false
 local moveModeEnabled = true
 local flySpeed = 75
 local minSpeed = 10
 local maxSpeed = 600
 local speedStep = 15
-local verticalDir = 0 -- 1 صعود مستمر، -1 هبوط مستمر، 0 متوقف
+local verticalDir = 0 -- 1 صعود تلقائي، -1 نزول تلقائي، 0 متوقف
 
 local savedCanCollide = {}
 local rainbowGradients = {}
 local rainbowTexts = {}
 local bv, bg
 
-local PANEL_W = 292
-local PANEL_H = 108
+local PANEL_W = 248
+local PANEL_H = 90
 local ROW_H = PANEL_H / 3
+local CORNER_RAD = 9
+
+local savedLeftPos = UDim2.new(0, 16, 0.34, 0)
 
 pcall(function()
 	StarterGui:SetCore("SendNotification", {
@@ -78,7 +81,7 @@ local function styleRainbowCell(obj, thickness, radius, offset)
 		Instance.new("UICorner", obj).CornerRadius = UDim.new(0, radius)
 	end
 	local s = Instance.new("UIStroke")
-	s.Thickness = thickness or 1.6
+	s.Thickness = thickness or 1.5
 	s.Transparency = 0
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = obj
@@ -89,39 +92,39 @@ end
 -- لوحة التحميل
 local loadingFrame = Instance.new("Frame")
 loadingFrame.Name = "LoadingCard"
-loadingFrame.Size = UDim2.new(0, 232, 0, 84)
-loadingFrame.Position = UDim2.new(0.5, -116, 0.5, -42)
+loadingFrame.Size = UDim2.new(0, 210, 0, 76)
+loadingFrame.Position = UDim2.new(0.5, -105, 0.5, -38)
 loadingFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 loadingFrame.BackgroundTransparency = 0
 loadingFrame.BorderSizePixel = 0
 loadingFrame.Parent = gui
-styleRainbowCell(loadingFrame, 2.2, 8, 0.1)
+styleRainbowCell(loadingFrame, 2, CORNER_RAD, 0.1)
 
 local loadTitle = Instance.new("TextLabel")
-loadTitle.Size = UDim2.new(1, -14, 0, 26)
-loadTitle.Position = UDim2.new(0, 7, 0, 8)
+loadTitle.Size = UDim2.new(1, -12, 0, 24)
+loadTitle.Position = UDim2.new(0, 6, 0, 7)
 loadTitle.BackgroundTransparency = 1
 loadTitle.Text = "جاري تحميل السكربت..."
 loadTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-loadTitle.TextSize = 13
+loadTitle.TextSize = 12
 loadTitle.Font = Enum.Font.GothamBlack
 loadTitle.Parent = loadingFrame
 table.insert(rainbowTexts, { obj = loadTitle, offset = 0.2, active = true })
 
 local loadSub = Instance.new("TextLabel")
-loadSub.Size = UDim2.new(1, -14, 0, 18)
-loadSub.Position = UDim2.new(0, 7, 0, 34)
+loadSub.Size = UDim2.new(1, -12, 0, 16)
+loadSub.Position = UDim2.new(0, 6, 0, 31)
 loadSub.BackgroundTransparency = 1
 loadSub.Text = SCRIPT_BRAND
 loadSub.TextColor3 = Color3.fromRGB(255, 255, 255)
-loadSub.TextSize = 11
+loadSub.TextSize = 10
 loadSub.Font = Enum.Font.GothamBold
 loadSub.Parent = loadingFrame
 table.insert(rainbowTexts, { obj = loadSub, offset = 0.5, active = false })
 
 local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -22, 0, 9)
-barBg.Position = UDim2.new(0, 11, 0, 60)
+barBg.Size = UDim2.new(1, -20, 0, 8)
+barBg.Position = UDim2.new(0, 10, 0, 55)
 barBg.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
 barBg.BackgroundTransparency = 0
 barBg.BorderSizePixel = 0
@@ -138,18 +141,18 @@ barFill.Parent = barBg
 Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 attachRainbowGradient(barFill, 0.75)
 
--- القائمة الرئيسية السوداء بالكامل
+-- القائمة الرئيسية المصغّرة السوداء بالكامل بزوايا منحنية
 local panel = Instance.new("Frame")
 panel.Name = "MainGridPanel"
 panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
-panel.Position = UDim2.new(0.5, -(PANEL_W / 2), 0.34, 0)
+panel.Position = savedLeftPos
 panel.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 panel.BackgroundTransparency = 0
 panel.BorderSizePixel = 0
 panel.Active = true
 panel.Visible = false
 panel.Parent = gui
-styleRainbowCell(panel, 2.2, 4, 0)
+styleRainbowCell(panel, 2, CORNER_RAD, 0)
 
 local function makeGridButton(parent, text, x, y, w, h, fontSize, fontEnum, offset)
 	local btn = Instance.new("TextButton")
@@ -160,11 +163,11 @@ local function makeGridButton(parent, text, x, y, w, h, fontSize, fontEnum, offs
 	btn.BorderSizePixel = 0
 	btn.Text = text
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	btn.TextSize = fontSize or 13
+	btn.TextSize = fontSize or 12
 	btn.Font = fontEnum or Enum.Font.GothamBlack
 	btn.TextTruncate = Enum.TextTruncate.AtEnd
 	btn.Parent = parent
-	styleRainbowCell(btn, 1.5, 2, offset)
+	styleRainbowCell(btn, 1.4, 6, offset)
 	table.insert(rainbowTexts, {
 		obj = btn,
 		offset = offset or 0,
@@ -182,11 +185,11 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	lbl.TextSize = fontSize or 12
+	lbl.TextSize = fontSize or 11
 	lbl.Font = fontEnum or Enum.Font.GothamBlack
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = parent
-	styleRainbowCell(lbl, 1.5, 2, offset)
+	styleRainbowCell(lbl, 1.4, 6, offset)
 	table.insert(rainbowTexts, {
 		obj = lbl,
 		offset = offset or 0,
@@ -195,24 +198,24 @@ local function makeGridLabel(parent, text, x, y, w, h, fontSize, fontEnum, offse
 	return lbl
 end
 
--- الصف الأول
-local closeBtn = makeGridButton(panel, "×", 0, 0, 38, ROW_H, 15, Enum.Font.GothamBlack, 0.06)
-local minBtn = makeGridButton(panel, "—", 38, 0, 38, ROW_H, 14, Enum.Font.GothamBold, 0.16)
-local moveBtn = makeGridButton(panel, "تحريك قائمة", 76, 0, 94, ROW_H, 10, Enum.Font.GothamBlack, 0.25)
-local noclipBtn = makeGridButton(panel, "اختراق الجدران", 170, 0, 122, ROW_H, 10, Enum.Font.GothamBlack, 0.35)
+-- الصف الأول: إغلاق، إخفاء لليسار، تحريك قائمة، واختراق الجدران
+local closeBtn = makeGridButton(panel, "×", 0, 0, 30, ROW_H, 14, Enum.Font.GothamBlack, 0.06)
+local hideLeftBtn = makeGridButton(panel, "‹", 30, 0, 30, ROW_H, 15, Enum.Font.GothamBlack, 0.16)
+local moveBtn = makeGridButton(panel, "تحريك قائمة", 60, 0, 82, ROW_H, 9, Enum.Font.GothamBlack, 0.25)
+local noclipBtn = makeGridButton(panel, "اختراق الجدران", 142, 0, 106, ROW_H, 9, Enum.Font.GothamBlack, 0.35)
 
--- الصف الثاني
-local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.45)
-local plusBtn = makeGridButton(panel, "+", 42, ROW_H, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.55)
-local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 86, ROW_H, 206, ROW_H, 12, Enum.Font.GothamBlack, 0.65)
+-- الصف الثاني: رفع تلقائي، زيادة سرعة (+)، وحقوق أحمد مطور
+local upBtn = makeGridButton(panel, "رفع", 0, ROW_H, 36, ROW_H, 10, Enum.Font.GothamBlack, 0.45)
+local plusBtn = makeGridButton(panel, "+", 36, ROW_H, 36, ROW_H, 15, Enum.Font.GothamBlack, 0.55)
+local brandLbl = makeGridLabel(panel, SCRIPT_BRAND, 72, ROW_H, 176, ROW_H, 11, Enum.Font.GothamBlack, 0.65)
 
--- الصف الثالث
-local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 42, ROW_H, 11, Enum.Font.GothamBlack, 0.73)
-local minusBtn = makeGridButton(panel, "-", 42, ROW_H * 2, 44, ROW_H, 16, Enum.Font.GothamBlack, 0.81)
+-- الصف الثالث: نزول تلقائي، تقليل سرعة (-)، خانة الرقم المباشرة، وزر الطيران
+local downBtn = makeGridButton(panel, "نزول", 0, ROW_H * 2, 36, ROW_H, 10, Enum.Font.GothamBlack, 0.73)
+local minusBtn = makeGridButton(panel, "-", 36, ROW_H * 2, 36, ROW_H, 15, Enum.Font.GothamBlack, 0.81)
 
 local speedNumBox = Instance.new("TextBox")
-speedNumBox.Position = UDim2.new(0, 86, 0, ROW_H * 2)
-speedNumBox.Size = UDim2.new(0, 62, 0, ROW_H)
+speedNumBox.Position = UDim2.new(0, 72, 0, ROW_H * 2)
+speedNumBox.Size = UDim2.new(0, 52, 0, ROW_H)
 speedNumBox.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 speedNumBox.BackgroundTransparency = 0
 speedNumBox.BorderSizePixel = 0
@@ -221,23 +224,21 @@ speedNumBox.Text = tostring(flySpeed)
 speedNumBox.PlaceholderText = "رقم"
 speedNumBox.PlaceholderColor3 = Color3.fromRGB(190, 190, 200)
 speedNumBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedNumBox.TextSize = 13
+speedNumBox.TextSize = 12
 speedNumBox.Font = Enum.Font.GothamBlack
 speedNumBox.Parent = panel
-styleRainbowCell(speedNumBox, 1.5, 2, 0.88)
+styleRainbowCell(speedNumBox, 1.4, 6, 0.88)
 table.insert(rainbowTexts, {
 	obj = speedNumBox,
 	offset = 0.88,
 	active = false
 })
 
-local flyToggleBtn = makeGridButton(panel, "الطيران", 148, ROW_H * 2, 144, ROW_H, 12, Enum.Font.GothamBlack, 0.96)
+local flyToggleBtn = makeGridButton(panel, "الطيران", 124, ROW_H * 2, 124, ROW_H, 11, Enum.Font.GothamBlack, 0.96)
 
--- تحريك القائمة باللمس أو الماوس
-local dragging = false
-local activeDragInput = nil
-local dragStart = Vector2.zero
-local startPos = UDim2.new()
+-- زر صغير طافٍ لليسار لإرجاع السكربت إذا سحبته للخارج بالكامل
+local restoreTabBtn = makeGridButton(gui, "›", 0, 0.34 * Camera.ViewportSize.Y, 24, 42, 16, Enum.Font.GothamBlack, 0.3)
+restoreTabBtn.Visible = false
 
 local function setObjActive(targetObj, state)
 	for _, entry in ipairs(rainbowTexts) do
@@ -250,14 +251,20 @@ end
 
 local function refreshMoveButtonVisual()
 	setObjActive(moveBtn, moveModeEnabled)
-	moveBtn.Text = moveModeEnabled and "تحريك قائمة: ON" or "تحريك قائمة"
+	moveBtn.Text = moveModeEnabled and "نقل: ON" or "تحريك قائمة"
 	moveBtn.BackgroundColor3 = moveModeEnabled and Color3.fromRGB(18, 18, 24) or Color3.fromRGB(8, 8, 10)
 end
 
 refreshMoveButtonVisual()
 
+-- سحب مباشر للقائمة لأي مكان (لمس + ماوس)
+local dragging = false
+local activeDragInput = nil
+local dragStart = Vector2.zero
+local startPos = UDim2.new()
+
 local function beginPanelDrag(input)
-	if not moveModeEnabled then return end
+	if not moveModeEnabled or slideHiddenLeft then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
 		activeDragInput = input
@@ -290,6 +297,7 @@ UserInputService.InputChanged:Connect(function(input)
 		local nx = math.clamp(startPos.X.Offset + delta.X, 0, maxX)
 		local ny = math.clamp(startPos.Y.Offset + delta.Y, 0, maxY)
 		panel.Position = UDim2.new(0, nx, 0, ny)
+		savedLeftPos = panel.Position
 	end
 end)
 
@@ -316,8 +324,8 @@ end
 local function refreshVerticalVisual()
 	setObjActive(upBtn, verticalDir == 1)
 	setObjActive(downBtn, verticalDir == -1)
-	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(22, 22, 32) or Color3.fromRGB(8, 8, 10)
-	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(22, 22, 32) or Color3.fromRGB(8, 8, 10)
+	upBtn.BackgroundColor3 = verticalDir == 1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
+	downBtn.BackgroundColor3 = verticalDir == -1 and Color3.fromRGB(24, 24, 34) or Color3.fromRGB(8, 8, 10)
 end
 
 local function restoreCollisions()
@@ -346,7 +354,7 @@ end
 
 local function refreshNoclipState()
 	if noclipEnabled then
-		noclipBtn.Text = "اختراق الجدران: ON"
+		noclipBtn.Text = "اختراق: ON"
 		noclipBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 		setObjActive(noclipBtn, true)
 	else
@@ -427,6 +435,33 @@ local function startFlight()
 	bg.Parent = root
 end
 
+local function setSlideLeftState(hidden)
+	slideHiddenLeft = hidden
+	if hidden then
+		savedLeftPos = panel.Position
+		local targetPos = UDim2.new(0, -PANEL_W - 12, panel.Position.Y.Scale, panel.Position.Y.Offset)
+		local tw = TweenService:Create(panel, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = targetPos
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			if slideHiddenLeft then
+				panel.Visible = false
+				restoreTabBtn.Position = UDim2.new(0, 4, panel.Position.Y.Scale, panel.Position.Y.Offset + (PANEL_H / 2) - 21)
+				restoreTabBtn.Visible = true
+			end
+		end)
+	else
+		restoreTabBtn.Visible = false
+		panel.Position = UDim2.new(0, -PANEL_W - 12, savedLeftPos.Y.Scale, savedLeftPos.Y.Offset)
+		panel.Visible = true
+		local tw = TweenService:Create(panel, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = savedLeftPos
+		})
+		tw:Play()
+	end
+end
+
 closeBtn.Activated:Connect(function()
 	stopFlight()
 	noclipEnabled = false
@@ -434,26 +469,12 @@ closeBtn.Activated:Connect(function()
 	gui:Destroy()
 end)
 
-minBtn.Activated:Connect(function()
-	minimized = not minimized
-	local showAll = not minimized
-	moveBtn.Visible = showAll
-	noclipBtn.Visible = showAll
-	upBtn.Visible = showAll
-	plusBtn.Visible = showAll
-	brandLbl.Visible = showAll
-	downBtn.Visible = showAll
-	minusBtn.Visible = showAll
-	speedNumBox.Visible = showAll
-	flyToggleBtn.Visible = showAll
+hideLeftBtn.Activated:Connect(function()
+	setSlideLeftState(not slideHiddenLeft)
+end)
 
-	if minimized then
-		minBtn.Text = "+"
-		panel.Size = UDim2.new(0, 76, 0, ROW_H)
-	else
-		minBtn.Text = "—"
-		panel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
-	end
+restoreTabBtn.Activated:Connect(function()
+	setSlideLeftState(false)
 end)
 
 noclipBtn.Activated:Connect(function()
@@ -480,7 +501,7 @@ speedNumBox.FocusLost:Connect(function()
 	setSpeedFromText(speedNumBox.Text)
 end)
 
--- زر رفع: ضغطة واحدة تفعّل الصعود المستمر، وضغطة ثانية توقفه
+-- رفع تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 upBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
@@ -493,7 +514,7 @@ upBtn.Activated:Connect(function()
 	refreshVerticalVisual()
 end)
 
--- زر نزول: ضغطة واحدة تفعّل الهبوط المستمر، وضغطة ثانية توقفه
+-- نزول تلقائي مستمر بضغطة واحدة حتى تضغطه مرة ثانية لإيقافه
 downBtn.Activated:Connect(function()
 	if not flyEnabled then
 		startFlight()
